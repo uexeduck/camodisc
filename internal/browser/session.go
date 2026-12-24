@@ -702,7 +702,26 @@ func AttachTelemetry(page playwright.Page, c *telemetry.Collector) {
 	}
 }
 
+// ensurePlaywrightDriver installs the Playwright driver (Node runtime +
+// driver package, no browsers) on first use, so a fresh machine needs no
+// separate setup step. It is a no-op download when the driver already exists
+// in the user cache. Runs once per process.
+var (
+	driverInstallOnce sync.Once
+	driverInstallErr  error
+)
+
+func ensurePlaywrightDriver() error {
+	driverInstallOnce.Do(func() {
+		driverInstallErr = playwright.Install(&playwright.RunOptions{SkipInstallBrowsers: true})
+	})
+	return driverInstallErr
+}
+
 func startPlaywright() (*playwright.Playwright, error) {
+	if err := ensurePlaywrightDriver(); err != nil {
+		return nil, fmt.Errorf("install playwright driver: %w", err)
+	}
 	pw, err := playwright.Run(&playwright.RunOptions{SkipInstallBrowsers: true})
 	if err != nil {
 		return nil, fmt.Errorf("start playwright driver: %w", err)

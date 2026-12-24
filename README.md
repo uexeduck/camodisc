@@ -1,111 +1,103 @@
-# camodisc (Go)
+# camodisc
 
-Drive a real Discord client in a Camoufox (Firefox fork) browser: read/send/watch channels, slash commands, exports, and a long-lived daemon with a tool registry — no Discord bot token, just your logged-in session.
+Control your own Discord account from code or the terminal. camodisc runs the real Discord website in [Camoufox](https://github.com/daijro/camoufox) (a modified Firefox) and does things for you: read, send, watch channels, and more. No bot token needed, just your normal login.
 
-> **Warning: account ban risk.** Camodisc automates a real Discord user account through a browser. Discord's Terms of Service prohibit automating user accounts, and accounts used this way may be banned or terminated, especially for bulk or high-frequency actions. Use it only on accounts you are willing to lose, at your own risk. The maintainers are not liable for bans or other consequences. Camodisc is not affiliated with Discord or Camoufox.
+> [!WARNING]
+> **You can get banned.** Discord's Terms of Service don't allow automating user accounts. Your account may be banned or terminated, especially if you send a lot or send fast. Only use an account you are willing to lose. You use camodisc at your own risk, and the maintainers are not responsible for what happens. camodisc is not affiliated with Discord or Camoufox.
 
-**Who this is for:** developers who need user-account actions a Discord bot cannot perform — posting and reading as a user, invoking installed apps' slash commands as a user, reacting, and voting in polls — as a Go library, CLI, or daemon.
+## Is this for you?
 
-**Features:** messages (send/edit/reply/delete, attachments, stickers), reactions, polls (create/vote/results), pins, threads, guild/channel listing, search, DMs and group DMs, presence, live watching (event-driven), Markdown/JSON export — via CLI, daemon HTTP API, or the Go library. Concurrent multi-channel operation through a per-channel page pool, with timings/network telemetry, audit ledger, and doctor/memory diagnostics.
+It's for developers who need to do things a Discord bot can't, such as posting as a user, using other apps' slash commands, or voting in polls. You can use it as a command-line tool, a background service, or a Go library.
 
-## Requirements
+## What it can do
 
-- Go 1.27+
-- Camoufox binary (the Firefox fork). The finder checks, in order:
-  1. `CAMOUFOX_EXECUTABLE_PATH`, then `CAMOUFOX_BIN`
-  2. `$XDG_DATA_HOME/camodisc-bin/camoucat-bin`
-  3. `~/.local/share/camodisc-bin/camoucat-bin`
-  4. legacy `~/.local/share/camoufox-bin/camoucat-bin`
-  5. `camoufox`, `camoucat`, `camoufox-bin`, `camoucat-bin` on `PATH`
-- Playwright driver pinned to 1.62.1 (matches `playwright-go v0.6201.1`); installed automatically on first use
+- **Messages:** send, edit, reply, delete, attach files, send stickers
+- **Interact:** reactions, polls, pins, threads
+- **Browse:** list servers and channels, search, read history
+- **Direct messages:** one-to-one and group
+- **Extras:** set your status, watch channels live, export to Markdown or JSON
 
-## Setup (one command)
+## Getting started
 
-```sh
-camodisc -setup                 # find/install binary, login, verify whoami, save session
-camodisc -setup -no-download    # same, but never download the browser
-```
+### 1. Get camodisc
 
-`-setup` runs four steps and prints a final `ready` summary (binary path, session path, account, and next commands):
+Download a ready-made build for Linux, macOS or Windows (amd64 or arm64) from [Releases](https://github.com/uexeduck/camodisc/releases).
 
-1. **binary** — found with the finder above, or downloaded from Camoufox v159.0-beta.52 (parallel Range requests, verified size, extracted to `$XDG_DATA_HOME/camodisc-bin` / `~/.local/share/camodisc-bin`) unless `-no-download`.
-2. **session** — resolved path (see below).
-3. **login** — a valid saved session is reused and skipped (`already logged in as …`). Otherwise the default flow opens a visible browser and shows a **QR code** (`-login-mode qr`). Other modes: `-login-mode creds` fills the password form from environment credentials first, then `creds.txt`; `-login-mode manual` leaves the login page to you. `-login-mode existing` (the default) tries the saved session first then falls back to QR.
-4. **verify + save** — `whoami` confirms the account and the session is saved atomically with `0600` permissions.
-
-Environment credentials (preferred over `creds.txt`):
-
-```sh
-export CAMODISC_EMAIL='you@example.com'
-export CAMODISC_PASSWORD='…'
-export CAMODISC_LOGIN_SITE='https://discord.com/login'   # optional
-camodisc -setup -login-mode creds
-```
-
-`creds.txt` still works (`site=`, `email=`, `password=` lines). `camodisc -login` runs the same login step standalone (it also tries a session token refresh once before falling back to QR/creds/manual).
-
-Interactive QR requires a display: run `camodisc -setup -login-mode qr` in a desktop terminal and scan the code with the Discord mobile app. (The QR poll loop, timeout and cancellation are unit-tested; the headed QR scan itself is pending manual visual verification.)
-
-### Session locations
-
-`CAMODISC_SESSION_PATH` if set → `./session.json` when it already exists in the working directory (compat) → `$XDG_DATA_HOME/camodisc/session.json` (or `~/.local/share/camodisc/session.json`). Saved sessions are written atomically and forced to `0600`; parent directories are created `0700`.
-
-> **Treat your session file like a password.** Anyone who obtains `session.json` or the token inside it may be able to use your Discord account without your password or 2FA. Never share it, upload it, or include it in bug reports, screenshots, or logs. If it may have leaked, log out all sessions in Discord (User Settings > Devices > Log out of all devices), then run `camodisc -setup` or `camodisc -login` to save a fresh session. Apply the same care to `creds.txt` and the daemon token file (`camodiscd.json`).
-
-## Build
+Or build it yourself (needs Go 1.27 or newer):
 
 ```sh
 go build -o camodisc ./cmd/camodisc
 go build -o camodiscd ./cmd/camodiscd
 ```
 
-Prebuilt binaries for Linux/macOS/Windows (amd64/arm64) are attached to
-[GitHub Releases](https://github.com/uexeduck/camodisc/releases) for each
-tag — no Go toolchain needed. You still need a Camoufox binary (see
-Requirements; `camodisc -setup` can download it) and a Discord login session.
-
-## Use
-
-Direct one-shot CLI:
+### 2. Run setup
 
 ```sh
-camodisc -read https://discord.com/channels/<guild>/<channel> -limit 20
+camodisc -setup
+```
+
+This does everything in one go:
+
+1. Finds Camoufox, or downloads it (v159.0-beta.52)
+2. Picks where to save your login
+3. Opens a browser with a QR code (scan it with the Discord mobile app)
+4. Checks which account you're on and saves the session
+
+If you're already logged in, the login step is skipped. Playwright, which controls the browser, installs itself the first time.
+
+### 3. Try it
+
+```sh
+camodisc -read <channel-url> -limit 20
 camodisc -send <channel-url> -text "hello"
-camodisc -watch <channel-url>
-camodisc -doctor
-camodisc -guilds
-camodisc -channels <guild-id>
-camodisc -search probe -guild <guild-id>
-camodisc -dm <user-id> -text "hi"
-camodisc -poll "Lunch?" -poll-answer "Red" -poll-answer "Blue" -url <channel-url>
-camodisc -presence idle
 ```
 
-More flags (`-help`): threads (`-thread-create`, `-threads`), pins (`-pin`/`-unpin`), reactions (`-react`/`-unreact`), stickers, exports (`-export`), tracing (`-trace`), memory (`-memory`).
+A channel URL looks like `https://discord.com/channels/<server-id>/<channel-id>`.
 
-Long-lived daemon (recommended — holds a warm browser page, channels multitask via a page pool):
+## Keep your login safe
+
+> [!CAUTION]
+> **Treat `session.json` like a password.** Anyone who has it may be able to use your account without your password or 2FA. Never share or upload it, and keep it out of bug reports, screenshots and logs. The same goes for `creds.txt` and `camodiscd.json`.
+
+**If it leaks:** in Discord, go to User Settings > Devices > Log out of all devices. Then run `camodisc -login` to save a new session.
+
+## Common commands
+
+| What you want | Command |
+|---|---|
+| Read messages | `camodisc -read <channel-url> -limit 20` |
+| Send a message | `camodisc -send <channel-url> -text "hello"` |
+| Watch a channel | `camodisc -watch <channel-url>` |
+| Send a DM | `camodisc -dm <user-id> -text "hi"` |
+| List your servers | `camodisc -guilds` |
+| List a server's channels | `camodisc -channels <server-id>` |
+| Search a server | `camodisc -search <words> -guild <server-id>` |
+| Create a poll | `camodisc -poll "Lunch?" -poll-answer "Red" -poll-answer "Blue" -url <channel-url>` |
+| Set your status | `camodisc -presence idle` |
+| Check for problems | `camodisc -doctor` |
+
+Run `camodisc -help` to see everything else.
+
+## Background service (recommended)
+
+`camodiscd` keeps the browser open, so commands don't have to start it each time.
 
 ```sh
-camodiscd                          # zero flags: starts, serves /health, opens default session when present
-camodiscd --headless --trace-network --allow-write-tools
-camodisc -read <channel-url>       # auto-attaches to the daemon when running
-camodisc -memory                   # heap/process/per-page memory
+camodiscd                      # start the service
+camodisc -read <channel-url>   # uses the service automatically
 ```
 
-If the daemon has no valid session, requests fail fast with `401 {"error":"login_required: run camodisc setup"}` instead of hanging on stdin. Before declaring a pingable session dead the daemon tries one `RefreshSessionToken` (token rotation); if the token still fails, dead-session recovery logs in through the stored options and returns `401 login_required` without looping.
+- Add `--headless` to hide the browser window.
+- If you're not logged in, requests return `401 login_required`. Run `camodisc -setup`.
+- You can register your own tools and run them with `camodisc -tool <name>`. Tools that change things need `--allow-write-tools` on the service, or the `X-Camodisc-Allow-Write: true` header.
 
-Custom tools: register a `read`- or `write`-scoped tool in the daemon registry and call it from any client with `camodisc -tool <name> [args...]` (`POST /tools/{name}`). Write tools additionally require the `X-Camodisc-Allow-Write: true` header or `--allow-write-tools` on the daemon.
-
-## Library usage
-
-Import the root package and drive everything through one `Client`; no Playwright types appear in the public API. With a saved session at the resolved default path and a discoverable binary, no options are required:
+## Use it in Go
 
 ```go
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 
@@ -114,50 +106,95 @@ import (
 
 func main() {
 	ctx := context.Background()
+
+	// Uses the session saved by `camodisc -setup`.
 	client, err := camodisc.Open(ctx, camodisc.Options{})
 	if err != nil {
-		if errors.Is(err, camodisc.ErrLoginRequired) {
-			log.Fatal("no usable session: run `camodisc -setup`")
-		}
 		log.Fatal(err)
 	}
 	defer client.Close()
 
-	const channelURL = "https://discord.com/channels/<guild>/<channel>"
-	msgs, err := client.Read(ctx, channelURL, 5)
+	sent, err := client.Send(ctx, "https://discord.com/channels/<server-id>/<channel-id>", "hello from camodisc")
 	if err != nil {
 		log.Fatal(err)
 	}
-
-	sent, err := client.Send(ctx, channelURL, "hello from camodisc")
-	if err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println(len(msgs), sent.ID)
+	fmt.Println(sent.ID)
 }
 ```
 
-`Open` reuses the saved session when valid (refreshing a rotated token once) and returns an error wrapping `camodisc.ErrLoginRequired` (check `errors.Is` or `camodisc.IsLoginRequired`) when a login is needed; it never blocks on stdin. Optional fields (`SessionPath`, `CredsPath`, `ExecutablePath`, `Headless`, `Humanize`, `Profile`, `TraceNetwork`) override the defaults.
+`Open` never stops to ask for input. If you need to log in, it returns `camodisc.ErrLoginRequired`.
 
-Other methods cover REST reads (`ReadAPI`), DMs (`SendDM`), reactions, edits, replies, deletes, polls, pins, presence (`SetPresence`), guilds/channels/search, threads, long-running `Watch`, and Markdown/JSON `Export`. Errors are wrapped as `camodisc.<Op>: <err>`; operations after `Close` fail with `client closed`.
+## Advanced
 
-The module path is `github.com/uexeduck/camodisc`.
+<details>
+<summary>Other ways to log in</summary>
 
-## Layout
+Choose with `-login-mode`:
 
-- `cmd/camodisc` — CLI (daemon-first, direct fallback, setup/login/doctor)
-- `cmd/camodiscd` — daemon HTTP service
-- `internal/browser` — Camoufox launch/attach, sessions, login/QR, binary finder + installer, persistent server
-- `internal/fingerprint` — Go-native Camoufox fingerprint generation (real presets, fonts/voices, WebGL, fontconfig)
-- `internal/reading`, `internal/composer`, `internal/messaging`, `internal/slash`, `internal/watcher` — Discord DOM driving
-- `internal/discord` — typed REST client
-- `internal/daemon` — HTTP API, page pool, audit ledger, tool registry, debug endpoints
-- `internal/telemetry` — timings + redacted network capture (`/debug/network`)
+- `existing` (default): use the saved session, or fall back to QR
+- `qr`: scan a QR code (needs a screen)
+- `creds`: fill in email and password automatically
+- `manual`: log in yourself in the browser
 
-Testing: `go test ./...` (live smoke under the `live` build tag).
+For `creds`, set environment variables:
 
-Secrets (`creds.txt`, `session.json`, `camodiscd.json`, `.env`) are gitignored — never commit them.
+```sh
+export CAMODISC_EMAIL='you@example.com'
+export CAMODISC_PASSWORD='…'
+export CAMODISC_LOGIN_SITE='https://discord.com/login'   # optional
+camodisc -setup -login-mode creds
+```
+
+A `creds.txt` file with `site=`, `email=` and `password=` lines also works.
+
+The QR screen is tested in code but has not yet been checked by eye.
+
+</details>
+
+<details>
+<summary>Where your session is saved</summary>
+
+The first match wins:
+
+1. `CAMODISC_SESSION_PATH`, if set
+2. `./session.json`, if it already exists
+3. `$XDG_DATA_HOME/camodisc/session.json`, or `~/.local/share/camodisc/session.json`
+
+The file is readable only by you (`0600`).
+
+</details>
+
+<details>
+<summary>How camodisc finds Camoufox</summary>
+
+It checks, in order:
+
+1. `CAMOUFOX_EXECUTABLE_PATH`, then `CAMOUFOX_BIN`
+2. `$XDG_DATA_HOME/camodisc-bin/camoucat-bin`
+3. `~/.local/share/camodisc-bin/camoucat-bin`
+4. `~/.local/share/camoufox-bin/camoucat-bin` (old location)
+5. `camoufox`, `camoucat`, `camoufox-bin` or `camoucat-bin` on your `PATH`
+
+Use `camodisc -setup -no-download` to stop it downloading the browser.
+
+</details>
+
+<details>
+<summary>Project layout and tests</summary>
+
+- `cmd/camodisc`: command-line tool
+- `cmd/camodiscd`: background service
+- `internal/browser`: browser launch, login and install
+- `internal/fingerprint`: browser fingerprint generation
+- `internal/reading`, `composer`, `messaging`, `slash`, `watcher`: working the Discord page
+- `internal/discord`: REST client
+- `internal/daemon`: service API
+- `internal/telemetry`: timings and network capture
+
+Run tests with `go test ./...`. Live tests use the `live` build tag.
+
+</details>
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Embedded fingerprint data files are derived from the Camoufox project (MIT); see the notice in `LICENSE`.
+MIT, see [LICENSE](LICENSE). The fingerprint data comes from the Camoufox project (MIT).
