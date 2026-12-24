@@ -16,6 +16,9 @@ browser.json
 coverage.out
 *.prof
 
+# GoReleaser output
+dist/
+
 # Logs and captured output
 *.log
 *.out

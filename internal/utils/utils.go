@@ -22,7 +22,7 @@ func Norm(text string) string {
 }
 
 // ChannelURL builds a channel URL from a server (guild) id and channel id.
-// Arguments may be ints or strings; they are formatted like Python's str().
+// Arguments may be ints or strings; they are formatted with fmt's default verb.
 func ChannelURL(serverID, channelID any) string {
 	return fmt.Sprintf("https://discord.com/channels/%v/%v", serverID, channelID)
 }
@@ -34,9 +34,8 @@ type ChannelRef struct {
 }
 
 // isDigits reports whether s is non-empty and every character is a digit
-// (matching Python's str.isdigit closely; note Python also accepts some
-// non-decimal numeric chars such as superscripts, which Go's unicode.IsDigit
-// does not).
+// (unicode.IsDigit; note some numeric characters such as superscripts are not
+// counted as digits).
 func isDigits(s string) bool {
 	if s == "" {
 		return false
@@ -53,9 +52,8 @@ func isDigits(s string) bool {
 //
 // Both guild URLs (/channels/<guild>/<channel>) and DM URLs
 // (/channels/@me/<channel>) parse; for DM URLs the ServerID is the literal
-// "@me". Extra path segments after the channel id are ignored. This
-// intentionally diverges from Python's parse_channel_url, which requires the
-// first segment to be numeric and therefore rejects DM URLs.
+// "@me". Extra path segments after the channel id are ignored. DM URLs are
+// accepted too, so the first segment need not be numeric.
 //
 // Returns (ChannelRef{}, false) for URLs that aren't channel links
 // (e.g. /channels/@me with no channel id).

@@ -286,13 +286,13 @@ func (f *fakeOps) JoinThread(ctx context.Context, threadID string) error {
 	return nil
 }
 
-func (f *fakeOps) Attach(ctx context.Context, url string, paths []string) (bool, error) {
+func (f *fakeOps) Attach(ctx context.Context, url string, paths []string) (*discord.Message, error) {
 	f.attachURL = url
 	f.attachPaths = append([]string(nil), paths...)
-	if f.attachOK != nil {
-		return *f.attachOK, nil
+	if f.attachOK != nil && !*f.attachOK {
+		return nil, nil
 	}
-	return true, nil
+	return &discord.Message{ID: "fake-attach-id"}, nil
 }
 
 func (f *fakeOps) Export(ctx context.Context, url, format string, limit *int, source string) (string, export.Meta, error) {

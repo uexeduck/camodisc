@@ -1,6 +1,10 @@
 # camodisc (Go)
 
-Drive a real Discord client in a Camoufox (Firefox fork) browser: read/send/watch channels, slash commands, exports, and a long-lived daemon with a tool registry 
+Drive a real Discord client in a Camoufox (Firefox fork) browser: read/send/watch channels, slash commands, exports, and a long-lived daemon with a tool registry — no Discord bot token, just your logged-in session.
+
+> **Warning: account ban risk.** Camodisc automates a real Discord user account through a browser. Discord's Terms of Service prohibit automating user accounts, and accounts used this way may be banned or terminated, especially for bulk or high-frequency actions. Use it only on accounts you are willing to lose, at your own risk. The maintainers are not liable for bans or other consequences. Camodisc is not affiliated with Discord or Camoufox.
+
+**Who this is for:** developers who need user-account actions a Discord bot cannot perform — posting and reading as a user, invoking installed apps' slash commands as a user, reacting, and voting in polls — as a Go library, CLI, or daemon.
 
 **Features:** messages (send/edit/reply/delete, attachments, stickers), reactions, polls (create/vote/results), pins, threads, guild/channel listing, search, DMs and group DMs, presence, live watching (event-driven), Markdown/JSON export — via CLI, daemon HTTP API, or the Go library. Concurrent multi-channel operation through a per-channel page pool, with timings/network telemetry, audit ledger, and doctor/memory diagnostics.
 
@@ -46,12 +50,19 @@ Interactive QR requires a display: run `camodisc -setup -login-mode qr` in a des
 
 `CAMODISC_SESSION_PATH` if set → `./session.json` when it already exists in the working directory (compat) → `$XDG_DATA_HOME/camodisc/session.json` (or `~/.local/share/camodisc/session.json`). Saved sessions are written atomically and forced to `0600`; parent directories are created `0700`.
 
+> **Treat your session file like a password.** Anyone who obtains `session.json` or the token inside it may be able to use your Discord account without your password or 2FA. Never share it, upload it, or include it in bug reports, screenshots, or logs. If it may have leaked, log out all sessions in Discord (User Settings > Devices > Log out of all devices), then run `camodisc -setup` or `camodisc -login` to save a fresh session. Apply the same care to `creds.txt` and the daemon token file (`camodiscd.json`).
+
 ## Build
 
 ```sh
 go build -o camodisc ./cmd/camodisc
 go build -o camodiscd ./cmd/camodiscd
 ```
+
+Prebuilt binaries for Linux/macOS/Windows (amd64/arm64) are attached to
+[GitHub Releases](https://github.com/uexeduck/camodisc/releases) for each
+tag — no Go toolchain needed. You still need a Camoufox binary (see
+Requirements; `camodisc -setup` can download it) and a Discord login session.
 
 ## Use
 
@@ -66,7 +77,7 @@ camodisc -guilds
 camodisc -channels <guild-id>
 camodisc -search probe -guild <guild-id>
 camodisc -dm <user-id> -text "hi"
-camodisc -poll "Lunch?" -poll-answer "🔴|Red" -poll-answer "🔵|Blue" -url <channel-url>
+camodisc -poll "Lunch?" -poll-answer "Red" -poll-answer "Blue" -url <channel-url>
 camodisc -presence idle
 ```
 

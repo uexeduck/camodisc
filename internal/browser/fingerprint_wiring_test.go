@@ -93,7 +93,7 @@ func TestBuildBrowserEnvHumanizeAndUserConfig(t *testing.T) {
 		t.Errorf("user screen not kept: %v x %v", cfg["screen.width"], cfg["screen.height"])
 	}
 
-	// Explicit user humanize=false wins over LaunchOptions.Humanize (set_into).
+	// Explicit user humanize=false wins over LaunchOptions.Humanize.
 	opts.Fingerprint = &fingerprint.GenerateOptions{
 		OS:         []string{"linux"},
 		FFVersion:  "150",
@@ -200,7 +200,7 @@ func TestBuildBrowserEnvProfiles(t *testing.T) {
 		t.Errorf("explicit Fingerprint.BlockImages=true missing pref: %v", prefs)
 	}
 
-	// Python assigns the block pref after caller prefs, so it overwrites a
+	// The block pref is assigned after caller prefs, so it overwrites a
 	// caller-supplied permissions.default.image.
 	_, prefs, err = buildBrowserEnv(nil, LaunchOptions{
 		Profile: ProfileBot,

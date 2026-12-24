@@ -15,11 +15,10 @@ import (
 
 // cwdFontsDirLine is the relative bundled-fonts entry in the Camoufox
 // fonts.conf templates that breaks when the browser's cwd differs from its
-// install dir (utils.py:75-78).
+// install dir.
 const cwdFontsDirLine = `<dir prefix="cwd">fonts</dir>`
 
-// fontconfigOSDir maps Camoufox target OS codes to the bundle directory names
-// (utils.py:182-187).
+// fontconfigOSDir maps Camoufox target OS codes to the bundle directory names.
 func fontconfigOSDir(targetOS string) string {
 	switch targetOS {
 	case "lin":
@@ -32,9 +31,9 @@ func fontconfigOSDir(targetOS string) string {
 	return targetOS
 }
 
-// findFontconfigTemplate searches beside the browser executable in Python's
-// order (utils.py:195-197): fontconfig/<os>/fonts.conf first, then the legacy
-// fontconfigs/<os>/fonts.conf. It reports false when neither exists.
+// findFontconfigTemplate searches beside the browser executable:
+// fontconfig/<os>/fonts.conf first, then the legacy fontconfigs/<os>/fonts.conf.
+// It reports false when neither exists.
 func findFontconfigTemplate(exePath, targetOS string) (string, bool) {
 	exeDir := filepath.Dir(exePath)
 	osDir := fontconfigOSDir(targetOS)
@@ -47,17 +46,14 @@ func findFontconfigTemplate(exePath, targetOS string) (string, bool) {
 	return "", false
 }
 
-// renderFontconfig replaces the relative fonts dir entry with an absolute one
-// exactly like Python's str.replace (utils.py:75-78).
+// renderFontconfig replaces the relative fonts dir entry with an absolute one.
 func renderFontconfig(content, fontsDir string) string {
 	return strings.ReplaceAll(content, cwdFontsDirLine, "<dir>"+fontsDir+"</dir>")
 }
 
-// fontconfigCacheDir mirrors Python's INSTALL_DIR / 'fontconfig', where
-// INSTALL_DIR is platformdirs user_cache_dir("camoufox") (pkgman.py:64,
-// utils.py:81). On Linux os.UserCacheDir() honors XDG_CACHE_HOME like
-// platformdirs; a temp fallback is used only if the user cache dir is
-// unavailable.
+// fontconfigCacheDir returns the Camoufox user cache directory
+// (<cache>/camoufox/fontconfig), where os.UserCacheDir honors XDG_CACHE_HOME
+// on Linux; a temp fallback is used only if the user cache dir is unavailable.
 func fontconfigCacheDir() string {
 	if cache, err := os.UserCacheDir(); err == nil && cache != "" {
 		return filepath.Join(cache, "camoufox", "fontconfig")
@@ -67,7 +63,7 @@ func fontconfigCacheDir() string {
 
 // writeFontconfigRuntime writes a content-hash-named copy
 // fonts-<sha256[:12]>.conf and returns its path, leaving an existing copy
-// untouched (utils.py:84-90).
+// untouched.
 func writeFontconfigRuntime(content string) (string, error) {
 	dir := fontconfigCacheDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -114,10 +110,9 @@ func browserFontconfigFile(exePath, targetOS string) (string, bool, error) {
 }
 
 // addFontconfigEnv adds FONTCONFIG_FILE for Linux hosts when the bundle
-// template exists and the caller has not already supplied a value. Python
-// raises FileNotFoundError when fonts.conf is missing (utils.py:200-204);
-// this port treats a missing template as a best-effort no-op so minimal
-// bundles and launches without a resolved binary still work.
+// template exists and the caller has not already supplied a value. A missing
+// fonts.conf template is treated as a best-effort no-op so minimal bundles and
+// launches without a resolved binary still work.
 func addFontconfigEnv(env map[string]string, explicitExe, targetOS string) error {
 	if runtime.GOOS != "linux" {
 		return nil

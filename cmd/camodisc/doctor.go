@@ -161,7 +161,7 @@ func checkCredsEnv() doctorCheck {
 	emailSet := strings.TrimSpace(os.Getenv("CAMODISC_EMAIL")) != ""
 	passwordSet := os.Getenv("CAMODISC_PASSWORD") != ""
 	siteSet := strings.TrimSpace(os.Getenv("CAMODISC_LOGIN_SITE")) != ""
-	detail := fmt.Sprintf("CAMODISC_EMAIL set=%s, CAMODISC_PASSWORD set=%s, CAMODISC_LOGIN_SITE set=%s", pyBool(emailSet), pyBool(passwordSet), pyBool(siteSet))
+	detail := fmt.Sprintf("CAMODISC_EMAIL set=%s, CAMODISC_PASSWORD set=%s, CAMODISC_LOGIN_SITE set=%s", boolString(emailSet), boolString(passwordSet), boolString(siteSet))
 	if emailSet != passwordSet {
 		return doctorCheck{doctorWarn, "creds-env", detail + " (partial pair; set both or neither)"}
 	}
@@ -307,7 +307,7 @@ func (a *app) doctorLive(ctx context.Context, report *doctorReport) {
 		return
 	}
 	defer session.Close()
-	report.ok("live-browser", fmt.Sprintf("launched headless=%s", pyBool(headless)))
+	report.ok("live-browser", fmt.Sprintf("launched headless=%s", boolString(headless)))
 
 	// Verify the public login page responded with a Discord title.
 	if _, gerr := session.Page.Goto(constants.DefaultSite, playwright.PageGotoOptions{

@@ -46,7 +46,7 @@ func loadWebGLRows() ([]WebGLRow, error) {
 	return webglRows, webglErr
 }
 
-// softwareRenderers mirrors fingerprints.py:505-510.
+// softwareRenderers lists known software rasterizer names.
 var softwareRenderers = []string{
 	"llvmpipe",
 	"Microsoft Basic Render Driver",
@@ -54,7 +54,7 @@ var softwareRenderers = []string{
 	"Generic Renderer",
 }
 
-// discreteGPUBuckets mirrors fingerprints.py:518-525 (_DISCRETE_GPU_BUCKETS).
+// discreteGPUBuckets maps known discrete GPU names to renderer buckets.
 var discreteGPUBuckets = map[string]struct{}{
 	"GeForce 8800 GTX":     {},
 	"GeForce GTX 480":      {},
@@ -62,18 +62,18 @@ var discreteGPUBuckets = map[string]struct{}{
 	"Radeon R9 200 Series": {},
 }
 
-// netbookMaxPixels mirrors fingerprints.py:534 (_NETBOOK_MAX_PIXELS).
+// netbookMaxPixels is the pixel cap for netbook-class screens.
 const netbookMaxPixels = 1024 * 600
 
 var (
-	// fingerprints.py:536-538 (_ANGLE_D3D_RE, _ANGLE_VULKAN_RE, _PCIE_SSE2_RE).
+	// Patterns for ANGLE Direct3D, ANGLE Vulkan and PCIe/SSE2 renderer strings.
 	angleD3DRE    = regexp.MustCompile(`^ANGLE \([^,]*, (.*?) Direct3D.*\)$`)
 	angleVulkanRE = regexp.MustCompile(`^ANGLE \((.*)\) on Vulkan$`)
 	pcieSSE2RE    = regexp.MustCompile(`^(.*)/PCIe?/SSE2$`)
 )
 
 // RendererBucket reduces a reported renderer to Gecko's sanitized device
-// bucket (fingerprints.py:540-558, _renderer_bucket).
+// bucket.
 func RendererBucket(renderer string) string {
 	core := strings.TrimSuffix(renderer, ", or similar")
 	if match := angleD3DRE.FindStringSubmatch(core); match != nil {
@@ -87,8 +87,7 @@ func RendererBucket(renderer string) string {
 	return strings.TrimPrefix(core, "NVIDIA ")
 }
 
-// IsSoftwareRenderer reports whether renderer is a software rasterizer
-// (fingerprints.py:606-608, is_software_renderer).
+// IsSoftwareRenderer reports whether renderer is a software rasterizer.
 func IsSoftwareRenderer(renderer string) bool {
 	if renderer == "" {
 		return false
@@ -102,8 +101,7 @@ func IsSoftwareRenderer(renderer string) bool {
 }
 
 // GPUScreenIsPlausible reports whether renderer is a GPU that plausibly drives
-// a width x height screen (fingerprints.py:611-624, gpu_screen_is_plausible).
-// Non-positive width or height means unset (Python None/0).
+// a width x height screen. Non-positive width or height means unset (0).
 func GPUScreenIsPlausible(renderer string, width, height int) bool {
 	if renderer == "" || width <= 0 || height <= 0 {
 		return true
@@ -145,12 +143,12 @@ func copyProfile(data map[string]any) map[string]any {
 	return out
 }
 
-// SampleWebGL mirrors camoufox/webgl/sample.py sample_webgl:
+// SampleWebGL samples a WebGL profile row for targetOS:
 //
 //   - invalid targetOS (anything but win/mac/lin) is an error;
 //   - when vendor and renderer are both non-empty, returns the first matching
 //     row's data if that pair has a positive weight for targetOS, else an
-//     error (Python raises ValueError);
+//     error;
 //   - otherwise samples a row with positive OS weight, weighted by that
 //     weight, using rnd for deterministic runs (nil uses math/rand's global
 //     source).
@@ -204,9 +202,9 @@ func sampleWebGLFromRows(targetOS, vendor, renderer string, rnd *rand.Rand, rows
 	return copyProfile(eligible[len(eligible)-1].Data), nil
 }
 
-// SampleWebGLForScreen mirrors fingerprints.py:627-664,
-// sample_webgl_for_screen. attempts <= 0 uses Python's default of 32;
-// non-positive width/height mean unset (Python None/0).
+// SampleWebGLForScreen samples a WebGL profile plausible for a width x height
+// screen. attempts <= 0 uses the default of 32; non-positive width/height mean
+// unset (0).
 func SampleWebGLForScreen(targetOS string, width, height, attempts int, rnd *rand.Rand) (map[string]any, error) {
 	rows, err := loadWebGLRows()
 	if err != nil {
@@ -258,14 +256,14 @@ func configScreenSize(config Config) (int, int) {
 	return width, height
 }
 
-// sampleWebGLForConfig applies camoufox.utils.launch_options WebGL handling
-// (utils.py:975-1005) to a config that already has the preset merged.
+// sampleWebGLForConfig applies the WebGL launch-option handling to a config
+// that already has the preset merged.
 //
-// Python raises ValueError when a preset's explicit vendor/renderer pair is
-// absent from webgl_data.db for targetOS (sample_webgl); several bundled
-// presets (Mozilla/Mozilla, Arc A750, ...) hit that. When the pair came from
-// the preset (userSetWebGL false) this falls back to a screen-coherent
-// weighted sample and replaces the pair; a user-supplied pair still errors.
+// An explicit vendor/renderer pair absent from webgl_data.db for targetOS is
+// an error; several bundled presets (Mozilla/Mozilla, Arc A750, ...) hit
+// that. When the pair came from the preset (userSetWebGL false) this falls
+// back to a screen-coherent weighted sample and replaces the pair; a
+// user-supplied pair still errors.
 //
 // Returns (enableWebGL2 pref value, ok).
 func sampleWebGLForConfig(config Config, targetOS string, userSetWebGL bool, rnd *rand.Rand) (any, bool, error) {

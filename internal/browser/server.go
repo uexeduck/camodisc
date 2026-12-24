@@ -94,7 +94,7 @@ func firstPath(paths []string) string {
 
 // BrowserServerState reads the running persistent browser's details, or nil
 // when there is no valid record. Missing headless/humanize fields default to
-// true, matching Python's bool(state.get(..., True)).
+// true when the key is absent.
 func BrowserServerState(path ...string) *ServerState {
 	p := resolveStatePath(firstPath(path))
 	raw, err := os.ReadFile(p)
@@ -186,7 +186,7 @@ func BrowserServerAlive(opts ...AliveOptions) bool {
 }
 
 // ServerOptions configure StartBrowserServer. Launch carries extra launch
-// kwargs, applied after the default geometry, like Python launch_kwargs.
+// options, applied after the default geometry.
 type ServerOptions struct {
 	Headless       bool
 	Humanize       bool
@@ -522,7 +522,7 @@ type StopOptions struct {
 }
 
 // StopBrowserServer stops the persistent browser. It returns true if a state
-// record existed (a running server was signalled), matching Python.
+// record existed (a running server was signalled).
 func StopBrowserServer(opts ...StopOptions) bool {
 	var o StopOptions
 	if len(opts) > 0 {
@@ -592,7 +592,7 @@ func warmDiscordPage(browser playwright.Browser, host ...string) (playwright.Bro
 }
 
 // AttachOptions configure AttachedSession. Validate, ReusePage and KeepContext
-// default to true when left nil, matching Python's keyword defaults.
+// default to true when left nil.
 type AttachOptions struct {
 	Site        string
 	SessionPath string
@@ -773,16 +773,16 @@ func daemonCanServe(headless bool, statePath string, humanize bool) bool {
 	if daemonHumanize != humanize {
 		fmt.Printf(
 			"[discordlib] the persistent browser was started with humanize=%s but this run asked for humanize=%s; launching its own browser instead of attaching (run --stop-server then --serve to change it for good)\n",
-			pyBool(daemonHumanize), pyBool(humanize),
+			boolString(daemonHumanize), boolString(humanize),
 		)
 		return false
 	}
 	return true
 }
 
-// LoginOptions configure LoginFromCreds. Booleans whose Python defaults are
-// true are inverted so the zero value keeps those defaults: NoReuseSession,
-// NoSave, NoServer; CloseContext inverts keep_context.
+// LoginOptions configure LoginFromCreds. Booleans whose defaults are true are
+// inverted so the zero value keeps those defaults: NoReuseSession, NoSave,
+// NoServer; CloseContext inverts keep_context.
 //
 // NoWait is kept for compatibility but only suppresses the interactive stdin
 // prompts; stdin is never read unless Interactive is true. A non-interactive
@@ -1090,7 +1090,7 @@ func LoginFromCreds(opts ...LoginOptions) (*Session, error) {
 		}
 		fmt.Printf(
 			"[discordlib] submitted (navigated away: %s). Handle captcha/2FA in the browser.\n",
-			pyBool(ok),
+			boolString(ok),
 		)
 		if wait {
 			auth.WaitForUser("Browser left open. Handle captcha/2FA, then press Enter.")
@@ -1122,7 +1122,7 @@ func LoginFromCreds(opts ...LoginOptions) (*Session, error) {
 	return session, nil
 }
 
-func pyBool(v bool) string {
+func boolString(v bool) string {
 	if v {
 		return "True"
 	}

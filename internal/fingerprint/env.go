@@ -8,15 +8,14 @@ import (
 )
 
 const (
-	// chunkSizeWindows is the CAMOU_CONFIG_<n> chunk size Python uses on
-	// Windows (utils.py:166).
+	// chunkSizeWindows is the CAMOU_CONFIG_<n> chunk size on Windows.
 	chunkSizeWindows = 2047
-	// chunkSizeDefault is the chunk size on Linux/macOS (utils.py:166).
+	// chunkSizeDefault is the CAMOU_CONFIG_<n> chunk size on Linux/macOS.
 	chunkSizeDefault = 32767
 )
 
-// marshalConfig serializes config the way orjson.dumps does: compact
-// separators, UTF-8 unescaped, no HTML escaping.
+// marshalConfig serializes config as compact UTF-8 JSON with unescaped HTML
+// characters and no trailing newline.
 func marshalConfig(config map[string]any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -32,7 +31,7 @@ func marshalConfig(config map[string]any) ([]byte, error) {
 }
 
 // ChunkedEnv encodes config into Camoufox's CAMOU_CONFIG_<n> environment
-// variables exactly like get_env_vars (utils.py:158-176):
+// variables:
 //
 //   - serialize to compact UTF-8 JSON (no base64);
 //   - chunk size 2047 on Windows, 32767 elsewhere;
@@ -58,8 +57,7 @@ func ChunkedEnv(config map[string]any) map[string]string {
 	return chunkString(string(raw), chunkSize)
 }
 
-// chunkString splits text on code-point boundaries, matching Python's
-// string-slice chunking. chunkSize must be positive.
+// chunkString splits text on code-point boundaries. chunkSize must be positive.
 func chunkString(text string, chunkSize int) map[string]string {
 	env := make(map[string]string)
 	if chunkSize <= 0 {

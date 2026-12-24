@@ -1,11 +1,10 @@
-// Package fingerprint ports the Camoufox fingerprint preset path to Go.
+// Package fingerprint implements the Camoufox fingerprint preset path.
 //
 // It covers the bundled real-fingerprint presets, conversion of a preset to a
-// CAMOU_CONFIG map (preset.go), the post-generation consistency fixes applied
-// by camoufox.utils.launch_options (config.go), WebGL sampling from the
-// bundled webgl_data export (webgl.go), and Camoufox's chunked
-// CAMOU_CONFIG_<n> environment encoding (env.go). Synthetic BrowserForge
-// generation is out of scope for this package.
+// CAMOU_CONFIG map (preset.go), the post-generation consistency fixes
+// (config.go), WebGL sampling from the bundled webgl_data export (webgl.go),
+// and Camoufox's chunked CAMOU_CONFIG_<n> environment encoding (env.go).
+// Synthetic BrowserForge generation is out of scope for this package.
 package fingerprint
 
 import (
@@ -38,8 +37,8 @@ var fontsJSON []byte
 //go:embed data/voices.json
 var voicesJSON []byte
 
-// presetsV150MinFF is the Firefox major version at which Python prefers the
-// v150 preset bundle (fingerprints.py:27, _select_presets_file).
+// presetsV150MinFF is the Firefox major version at which the loader prefers
+// the v150 preset bundle.
 const presetsV150MinFF = 149
 
 // ErrNoPresets is returned when the selected preset bundle has no entries for
@@ -63,7 +62,7 @@ type PresetPools struct {
 }
 
 // Preset is one real fingerprint preset. Fields mirror the bundled JSON plus
-// optional fields from_preset tolerates on caller-supplied presets.
+// optional fields tolerated on caller-supplied presets.
 type Preset struct {
 	Navigator    PresetNavigator `json:"navigator"`
 	Screen       PresetScreen    `json:"screen"`
@@ -75,9 +74,9 @@ type Preset struct {
 
 // PresetNavigator is the preset's navigator block.
 //
-// MaxTouchPoints is a pointer because from_preset emits
+// MaxTouchPoints is a pointer because conversion emits
 // navigator.maxTouchPoints whenever the JSON key exists, even when the value
-// is 0 (presets.py:815-816).
+// is 0.
 type PresetNavigator struct {
 	UserAgent           string `json:"userAgent"`
 	Platform            string `json:"platform"`
@@ -88,7 +87,7 @@ type PresetNavigator struct {
 }
 
 // PresetScreen is the preset's screen block. DevicePixelRatio is kept for
-// schema completeness; from_preset does not copy it into CAMOU_CONFIG.
+// schema completeness; conversion does not copy it into CAMOU_CONFIG.
 type PresetScreen struct {
 	Width            int     `json:"width"`
 	Height           int     `json:"height"`
@@ -104,8 +103,7 @@ type PresetWebGL struct {
 	UnmaskedRenderer string `json:"unmaskedRenderer"`
 }
 
-// osPresetKeys normalizes OS names the same way fingerprints.py:697-704 and
-// get_random_preset do.
+// osPresetKeys normalizes OS names to the short preset keys.
 var osPresetKeys = map[string]string{
 	"windows": "windows",
 	"macos":   "macos",
@@ -137,9 +135,9 @@ func ffMajor(ffVersion string) int {
 	return major
 }
 
-// loadPresets mirrors _select_presets_file + load_presets. The v150 bundle is
-// used when the Firefox major version is >= 149; otherwise the original bundle
-// is used.
+// loadPresets selects and caches a preset bundle. The v150 bundle is used
+// when the Firefox major version is >= 149; otherwise the original bundle is
+// used.
 func loadPresets(ffVersion string) (*PresetFile, error) {
 	useV150 := ffMajor(ffVersion) >= presetsV150MinFF
 	presetsMu.Lock()
@@ -165,10 +163,10 @@ func loadPresets(ffVersion string) (*PresetFile, error) {
 
 // GetRandomPreset returns a random preset from the bundle matching ffVersion.
 //
-// osSpec follows Python's get_random_preset: nil or empty means all OSes;
-// entries may be windows/macos/linux or the short forms win/mac/lin. Duplicate
-// entries weight their pool repeatedly, exactly like Python's candidate list.
-// rnd supplies randomness; nil uses math/rand's package-level source.
+// osSpec: nil or empty means all OSes; entries may be
+// windows/macos/linux or the short forms win/mac/lin. Duplicate entries weight
+// their pool repeatedly. rnd supplies randomness; nil uses math/rand's
+// package-level source.
 func GetRandomPreset(osSpec []string, ffVersion string, rnd *rand.Rand) (*Preset, error) {
 	file, err := loadPresets(ffVersion)
 	if err != nil {
@@ -209,9 +207,9 @@ func GetRandomPreset(osSpec []string, ffVersion string, rnd *rand.Rand) (*Preset
 	return candidates[rngIntn(rnd, len(candidates))], nil
 }
 
-// FromPreset converts a preset to CAMOU_CONFIG format, mirroring
-// fingerprints.py:768-876. Random seeds, font subsets, and voices use the
-// package random source; use Generate with RandSeed for a deterministic run.
+// FromPreset converts a preset to CAMOU_CONFIG format. Random seeds, font
+// subsets, and voices use the package random source; use Generate with
+// RandSeed for a deterministic run.
 func FromPreset(preset *Preset, ffVersion string) (map[string]any, error) {
 	return fromPresetWithRand(preset, ffVersion, nil)
 }
@@ -288,7 +286,7 @@ func fromPresetWithRand(preset *Preset, ffVersion string, rnd *rand.Rand) (map[s
 	}
 
 	// Unique random seeds per launch (1 to 2^32-1, excluding 0 which is a
-	// no-op in C++). Order matches Python: seeds, fonts, voices.
+	// no-op in C++). Assigned in order: seeds, fonts, voices.
 	config["fonts:spacing_seed"] = randomSeed(rnd)
 	config["audio:seed"] = randomSeed(rnd)
 	config["canvas:seed"] = randomSeed(rnd)
@@ -325,8 +323,8 @@ var (
 	uaBlockRE          = regexp.MustCompile(`^Mozilla/5\.0 \(([^)]*)\)`)
 )
 
-// appVersionFromUserAgent mirrors _app_version_from_user_agent
-// (fingerprints.py:746-765).
+// appVersionFromUserAgent derives the shortened app version token from a user
+// agent string.
 func appVersionFromUserAgent(userAgent string) (string, bool) {
 	if userAgent == "" {
 		return "", false
@@ -355,8 +353,8 @@ func appVersionFromUserAgent(userAgent string) (string, bool) {
 	return "5.0 (" + strings.Join(kept, "; ") + ")", true
 }
 
-// presetTargetOS is the target_os derivation inside from_preset
-// (fingerprints.py:845-854): based on navigator.platform, defaulting to macos.
+// presetTargetOS derives the target OS from navigator.platform, defaulting to
+// macos.
 func presetTargetOS(preset *Preset) string {
 	plat := preset.Navigator.Platform
 	switch {
@@ -721,7 +719,7 @@ func normalizePresetVoices(voices []any, targetOS string) []map[string]any {
 	if len(result) > 0 {
 		hasDefault := false
 		for _, v := range result {
-			if pyTruthy(v["isDefault"]) {
+			if isTruthy(v["isDefault"]) {
 				hasDefault = true
 				break
 			}
@@ -733,7 +731,8 @@ func normalizePresetVoices(voices []any, targetOS string) []map[string]any {
 	return result
 }
 
-// updateFonts mirrors utils.py:341-352 when font subset generation fails.
+// updateFonts falls back to preloaded OS fonts when font subset generation
+// fails.
 func updateFonts(config Config, targetOS string) {
 	data, err := loadOSFonts()
 	if err != nil {

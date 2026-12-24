@@ -1,4 +1,4 @@
-// Package composer ports discordlib/composer.py.
+// Package composer drives Discord's Slate message composer.
 //
 // The message composer is a Slate `contenteditable`, not an input. Typing into
 // it is deliberately fussy: real typing events get dropped, so text is
@@ -46,23 +46,22 @@ var emojiRE = regexp.MustCompile(
 		`\x{2190}-\x{21ff}\x{2b00}-\x{2bff}\x{fe0f}]+`,
 )
 
-// shortcodeRE is Python's r":[a-zA-Z0-9_+\-]+:" with the hyphen moved last so
-// RE2 reads it literally without an escape.
+// shortcodeRE matches :shortcode: tokens; the hyphen is last so RE2 reads it
+// literally without an escape.
 var shortcodeRE = regexp.MustCompile(`:[a-zA-Z0-9_+-]+:`)
 
-// isPythonSpace matches Python's Unicode \s: unicode.IsSpace plus the
-// U+001C..U+001F information separators that Python's str.isspace also
-// treats as whitespace (Go's unicode.IsSpace does not).
-func isPythonSpace(r rune) bool {
+// isSpaceRune reports whether r is Unicode whitespace: unicode.IsSpace plus
+// the U+001C..U+001F information separators (Go's unicode.IsSpace does not
+// treat those as whitespace).
+func isSpaceRune(r rune) bool {
 	return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f)
 }
 
-// stripWhitespace removes all whitespace. Python uses re.sub(r"\s+", "", text),
-// whose \s is Unicode-aware; Go's regexp \s is ASCII-only, so this maps runes
-// instead to keep the same behaviour.
+// stripWhitespace removes all Unicode whitespace. Go's regexp \s is ASCII-only,
+// so this maps runes instead.
 func stripWhitespace(text string) string {
 	return strings.Map(func(r rune) rune {
-		if isPythonSpace(r) {
+		if isSpaceRune(r) {
 			return -1
 		}
 		return r
@@ -83,8 +82,8 @@ func skeleton(text string, shortcodes bool) string {
 	return stripWhitespace(text)
 }
 
-// emojiCount counts emoji code points matched in text. Rune count matches
-// Python's len(m) on str (code points, not UTF-8 bytes).
+// emojiCount counts emoji code points matched in text: rune count, not UTF-8
+// bytes.
 func emojiCount(text string) int {
 	total := 0
 	for _, m := range emojiRE.FindAllString(text, -1) {
@@ -343,8 +342,8 @@ func clearComposer(page playwright.Page, attempts int) bool {
 			return true
 		}
 
-		// Python's len(current) counts code points, so the rune count keeps the
-		// same number of Backspaces for non-ASCII drafts.
+		// Rune count reflects code points, keeping the same number of
+		// Backspaces for non-ASCII drafts.
 		for n := 0; n < utf8.RuneCountInString(current)+2; n++ {
 			if err := composer.Press("Backspace"); err != nil {
 				return false

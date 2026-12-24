@@ -28,7 +28,7 @@ with Go-generated preset fingerprints.
 | `internal/messaging` | Send/attach/DM through the composer; edit/reply/react/delete and polls/pins through REST; guild/channel/search/thread wrappers. |
 | `internal/reading` | DOM reads of a channel: rendered messages, paged history, scrolling, navigation, ephemeral messages. |
 | `internal/slash` | App slash commands: autocomplete listing, keyboard/JS invocation, confirmation including ephemeral notices. |
-| `internal/utils` | Shared helpers (normalization, channel URL parsing, Markdown timestamps, Python-compatible line splitting). |
+| `internal/utils` | Shared helpers (normalization, channel URL parsing, Markdown timestamps, Unicode line splitting). |
 | `internal/watcher` | Polls a channel for new and edited messages via a caller-owned goroutine and `context.Context` cancellation. |
 
 ## Phase 0 spike verdict
@@ -42,13 +42,12 @@ v0.6201.1 can drive the Camoufox Firefox build in both modes:
   `ExecutablePath` (tested with the `camoucat-bin` binary).
 
 The spike loaded the local channel fixture and read its title, user agent,
-message nodes and message text. The resulting port therefore uses plain
-playwright-go against the Camoufox binary rather than the Python `camoufox`
-wrapper. The important constraint is the driver pin: playwright-go v0.6201.1
-uses Playwright driver **1.62.1** (`internal/browser/server.go` hardcodes that
-version), which sits on the same Playwright 1.62 line as the Python environment
-(venv: camoufox 0.5.6, playwright 1.62.0). Upgrade one side only after checking
-the other and updating the constant.
+message nodes and message text. The resulting implementation therefore uses plain playwright-go against the
+Camoufox binary directly. The important constraint is the driver pin:
+playwright-go v0.6201.1 uses Playwright driver **1.62.1**
+(`internal/browser/server.go` hardcodes that version), aligned with the
+reference browser stack (camoufox 0.5.6, playwright 1.62.0). Upgrade one side
+only after checking the other and updating the constant.
 
 ## Build and run
 
@@ -305,8 +304,8 @@ in `.golangci.yml`.
 2. **Synthetic BrowserForge generation is not ported (preset-only).**
    `internal/fingerprint` implements only the embedded preset path
    (`GetRandomPreset`/`FromPreset`/`Generate`); there is no BrowserForge
-   `Screen`/synthetic fingerprint generator, so Python's non-preset path has
-   no Go equivalent.
+   `Screen`/synthetic fingerprint generator; the synthetic generation path is
+   not implemented, so preset generation only.
 3. **GeoIP/locale/timezone-from-IP launch options are not ported.**
    `fingerprint.GenerateOptions` exposes OS/FFVersion/Screen/Window/UserConfig/
    RandSeed only; there are no GeoIP/Timezone/Locale options. The preset struct
@@ -325,20 +324,20 @@ in `.golangci.yml`.
 9. **Messaging keeps local wrappers around reading.** `internal/messaging`
    defines `readMessages` and `gotoChannel` wrappers over `internal/reading`;
    they can be consolidated later.
-10. **Export has zero-value vs Python `None` divergences on unset fields.** Go
-    `export.Meta` uses pointer fields so Python `None` values (`title`, `url`,
-    `first`, `last`) still marshal as JSON `null`; `MessagesToJSON*`,
+10. **Export has zero-value vs null divergences on unset fields.** Go
+    `export.Meta` uses pointer fields so unset values (`title`, `url`, `first`,
+    `last`) still marshal as JSON `null`; `MessagesToJSON*`,
     `MessagesToMarkdown`, and `ExportChannel` normalize nil message slices to an
-    empty list `[]`. Python's `messages_to_json(None)` would emit `null` and
-    `messages_to_markdown(None)` would fail iterating `None`. `ExportChannel`
-    returns a typed `Result` with non-nil resolved title/url strings (Python
-    returns a dict of resolved strings). Do not expect byte-for-byte equality
-    on nil/None edge cases.
-11. **WebGL missing-pair fallback is a documented deviation.** Python's
-    `sample_webgl` raises `ValueError` when a preset's explicit vendor/renderer
-    pair is absent from `webgl_data.db` for the target OS; when the pair came
-    from a preset, Go falls back to a screen-coherent weighted sample and
-    replaces the pair. A caller-supplied pair still returns an error.
+    empty list `[]`. Passing a null slice to a JSON exporter would emit `null`
+    and a null list to the Markdown exporter would fail while iterating.
+    `ExportChannel` returns a typed `Result` with non-nil resolved title/url
+    strings (rather than a map of resolved strings). Do not expect
+    byte-for-byte equality on nil/null edge cases.
+11. **WebGL missing-pair fallback is a documented deviation.** An explicit
+    vendor/renderer pair absent from `webgl_data.db` for the target OS is an
+    error; when the pair came from a preset, Go falls back to a screen-coherent
+    weighted sample and replaces the pair. A caller-supplied pair still returns
+    an error.
 12. **Live Discord verification.** Browser auth, channel read, and send were
     verified live against #g9 and PalaceHub using the Go path with
     Go-generated presets. Concurrent multi-page sends to distinct channels were

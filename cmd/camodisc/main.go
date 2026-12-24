@@ -241,7 +241,7 @@ type silentExit struct{ code int }
 
 func (e *silentExit) Error() string { return "" }
 
-// interruptError maps to Python's KeyboardInterrupt handling (exit 130).
+// interruptError signals an interrupt (exit 130).
 type interruptError struct{}
 
 func (e *interruptError) Error() string { return "interrupted" }
@@ -331,9 +331,9 @@ func (a *app) serverInfo() error {
 	fmt.Fprintf(a.out, "Endpoint : %s\n", state.Endpoint)
 	fmt.Fprintf(a.out, "Pid      : %d\n", state.PID)
 	fmt.Fprintf(a.out, "Started  : %s\n", state.Started)
-	fmt.Fprintf(a.out, "Headless : %s\n", pyBool(state.Headless))
-	fmt.Fprintf(a.out, "Humanize : %s\n", pyBool(state.Humanize))
-	fmt.Fprintf(a.out, "Running  : %s\n", pyBool(alive))
+	fmt.Fprintf(a.out, "Headless : %s\n", boolString(state.Headless))
+	fmt.Fprintf(a.out, "Humanize : %s\n", boolString(state.Humanize))
+	fmt.Fprintf(a.out, "Running  : %s\n", boolString(alive))
 	return nil
 }
 
@@ -347,10 +347,10 @@ func showSessionInfo(w io.Writer, path string) {
 	fmt.Fprintf(w, "Session file : %v\n", info["path"])
 	fmt.Fprintf(w, "Size         : %v bytes\n", info["size_bytes"])
 	fmt.Fprintf(w, "Cookies      : %v\n", info["cookies"])
-	fmt.Fprintf(w, "Origins      : %s\n", pyListRepr(info["origins"]))
-	fmt.Fprintf(w, "localStorage : %s\n", pyListRepr(info["local_storage_keys"]))
+	fmt.Fprintf(w, "Origins      : %s\n", listRepr(info["origins"]))
+	fmt.Fprintf(w, "localStorage : %s\n", listRepr(info["local_storage_keys"]))
 	hasToken, _ := info["has_token"].(bool)
-	fmt.Fprintf(w, "Has token    : %s\n", pyBool(hasToken))
+	fmt.Fprintf(w, "Has token    : %s\n", boolString(hasToken))
 }
 
 func (a *app) login() error {
@@ -363,16 +363,20 @@ func (a *app) waitEnter() {
 	_, _ = reader.ReadString('\n')
 }
 
-// --- Python-flavoured output helpers ---------------------------------------
+// --- Output helpers --------------------------------------------------------
 
-func pyBool(v bool) string {
+// boolString formats a bool as True or False.
+func boolString(v bool) string {
 	if v {
 		return "True"
 	}
 	return "False"
 }
 
-func pyRepr(s string) string {
+// reprString formats s as a quoted literal: it prefers single quotes, switches
+// to double quotes when s contains a single quote but no double quote, and
+// escapes backslashes and whitespace control characters.
+func reprString(s string) string {
 	quote := byte('\'')
 	if strings.Contains(s, "'") && !strings.Contains(s, `"`) {
 		quote = '"'
@@ -400,31 +404,35 @@ func pyRepr(s string) string {
 	return b.String()
 }
 
-func pyObjRepr(v any) string {
+// objRepr formats a JSON-like value as a literal: None for nil, True/False for
+// bools, a quoted literal for strings, and fmt.Sprint otherwise.
+func objRepr(v any) string {
 	switch t := v.(type) {
 	case nil:
 		return "None"
 	case string:
-		return pyRepr(t)
+		return reprString(t)
 	case bool:
-		return pyBool(t)
+		return boolString(t)
 	default:
 		return fmt.Sprint(t)
 	}
 }
 
-func pyListRepr(v any) string {
+// listRepr formats a list value as "[a, b]" with its items rendered by
+// objRepr/reprString; nil renders as None and other values via fmt.Sprint.
+func listRepr(v any) string {
 	switch t := v.(type) {
 	case []any:
 		parts := make([]string, 0, len(t))
 		for _, item := range t {
-			parts = append(parts, pyObjRepr(item))
+			parts = append(parts, objRepr(item))
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
 	case []string:
 		parts := make([]string, 0, len(t))
 		for _, item := range t {
-			parts = append(parts, pyRepr(item))
+			parts = append(parts, reprString(item))
 		}
 		return "[" + strings.Join(parts, ", ") + "]"
 	case nil:
@@ -434,7 +442,9 @@ func pyListRepr(v any) string {
 	}
 }
 
-func pyFloat(v float64) string {
+// floatString formats a float with a trailing ".0" when the %g form has no
+// decimal point or exponent.
+func floatString(v float64) string {
 	s := fmt.Sprintf("%g", v)
 	if !strings.ContainsAny(s, ".eE") {
 		s += ".0"

@@ -1,9 +1,8 @@
 // Package watcher polls a channel for new and edited messages.
 //
-// It is a port of discordlib/watcher.py. Playwright pages are not safe for
-// concurrent use, so WatchChannel runs its whole poll loop on the calling
-// goroutine; cancellation goes through context.Context instead of a worker
-// goroutine touching the page.
+// Playwright pages are not safe for concurrent use, so WatchChannel runs its
+// whole poll loop on the calling goroutine; cancellation goes through
+// context.Context instead of a worker goroutine touching the page.
 package watcher
 
 import (
@@ -31,7 +30,8 @@ const (
 )
 
 // Options configures WatchChannel. The zero value is usable: Source defaults
-// to "dom", PinToBottom to true, and timing/count limits use Python's defaults.
+// to "dom", PinToBottom to true, and timing/count limits use the package
+// defaults.
 type Options struct {
 	// URL, when non-empty, is navigated to before watching. Source="api"
 	// requires a URL (or channel id) that resolves to a channel.
@@ -78,9 +78,9 @@ type Options struct {
 	// oldest first within a poll.
 	OnEdit func(before, after discord.Message)
 
-	// OnDelete is present for callback parity with the broader API, but the
-	// Python watcher has no deletion signal (a windowed poll cannot tell a
-	// deleted message from one that simply scrolled out), so it is never fired.
+	// OnDelete is present for callback parity with the broader API, but there
+	// is no deletion signal (a windowed poll cannot tell a deleted message
+	// from one that simply scrolled out), so it is never fired.
 	OnDelete func(msg discord.Message)
 
 	// OnError receives transient poll failures; the watch keeps running.
@@ -105,8 +105,8 @@ func MessageChanged(before, after discord.Message) bool {
 	return after.EditedTimestamp != "" && after.EditedTimestamp != before.EditedTimestamp
 }
 
-// embedsEqual compares embeds like Python's `before.get("embeds") !=
-// after.get("embeds")`, treating a nil slice and an empty slice as equal.
+// embedsEqual compares embeds, treating a nil slice and an empty slice as
+// equal.
 func embedsEqual(a, b []discord.Embed) bool {
 	if len(a) != len(b) {
 		return false
@@ -201,7 +201,7 @@ func WatchChannel(ctx context.Context, page playwright.Page, opts Options) (map[
 
 	poll := func() ([]discord.Message, error) {
 		if source == "api" {
-			// Polling, so the interval itself is the retry (Python wait_token_s=0).
+			// Polling, so the interval itself is the retry.
 			msgs, err := opts.Client.APIMessages(ctx, channelID, pollLimit)
 			if err != nil {
 				return nil, err

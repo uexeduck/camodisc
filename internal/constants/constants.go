@@ -68,9 +68,9 @@ const (
 // Override with DISCORDLIB_WINDOW=<width>x<height>, or DISCORDLIB_WINDOW=off to
 // go back to letting Camoufox generate the geometry.
 //
-// Python's WINDOW_SIZE = (1920, 1080) is split into two consts rather than a
-// struct: callers need width and height as plain numbers for viewport and
-// window sizing, and a struct would be a var, not a const.
+// WindowWidth/WindowHeight are split into two consts rather than a struct:
+// callers need width and height as plain numbers for viewport and window
+// sizing, and a struct would be a var, not a const.
 const (
 	WindowWidth  = 1920
 	WindowHeight = 1080

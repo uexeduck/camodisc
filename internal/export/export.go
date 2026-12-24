@@ -18,7 +18,7 @@ import (
 
 // Meta is the summary header shared by the JSON and Markdown exporters.
 //
-// Fields that Python leaves as None are pointers so they marshal as JSON null.
+// Unset fields are pointers so they marshal as JSON null.
 type Meta struct {
 	Title      *string  `json:"title"`
 	URL        *string  `json:"url"`
@@ -78,7 +78,7 @@ func MessagesToJSON(msgs []discord.Message, meta any) (string, error) {
 }
 
 // MessagesToJSONIndent is MessagesToJSON with a custom indentation width.
-// A nil indent matches Python's json.dumps(indent=None): compact output.
+// A nil indent produces compact output.
 func MessagesToJSONIndent(msgs []discord.Message, meta any, indent *int) (string, error) {
 	if msgs == nil {
 		msgs = []discord.Message{}
@@ -95,7 +95,7 @@ func MessagesToJSONIndent(msgs []discord.Message, meta any, indent *int) (string
 
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
-	// Python's json.dumps(ensure_ascii=False) leaves <, > and & alone.
+	// Leave <, > and & unescaped.
 	enc.SetEscapeHTML(false)
 	if indent != nil && *indent > 0 {
 		enc.SetIndent("", strings.Repeat(" ", *indent))
@@ -157,7 +157,7 @@ func MessagesToMarkdown(msgs []discord.Message, meta *Meta) string {
 
 		body := strings.TrimSpace(msg.Content)
 		if body != "" {
-			lines = append(lines, pySplitLines(body)...)
+			lines = append(lines, splitLines(body)...)
 		} else {
 			lines = append(lines, "*(no text)*")
 		}
@@ -215,8 +215,7 @@ type Source interface {
 	ChannelTitle() string
 }
 
-// Options are the optional knobs for ExportChannel, mirroring the keyword
-// arguments of the Python function.
+// Options are the optional knobs for ExportChannel.
 type Options struct {
 	// Format overrides the file extension ("md", "json", "markdown",
 	// "mdown"). Empty infers it from the path, defaulting to "md".
@@ -266,7 +265,7 @@ func ExportChannel(src Source, channelOrURL, path string, opts Options) (Result,
 	if resolved != "md" && resolved != "json" {
 		return Result{}, fmt.Errorf(
 			"format must be 'md' or 'json' (or use a .md/.json path), got %s",
-			pyRepr(opts.Format),
+			reprString(opts.Format),
 		)
 	}
 
@@ -275,7 +274,7 @@ func ExportChannel(src Source, channelOrURL, path string, opts Options) (Result,
 		source = "dom"
 	}
 	if source != "dom" && source != "api" {
-		return Result{}, fmt.Errorf("source must be 'dom' or 'api', got %s", pyRepr(source))
+		return Result{}, fmt.Errorf("source must be 'dom' or 'api', got %s", reprString(source))
 	}
 
 	var msgs []discord.Message
@@ -346,8 +345,8 @@ func ExportChannel(src Source, channelOrURL, path string, opts Options) (Result,
 	}, nil
 }
 
-// pathSuffix returns the file extension without its dot, matching how
-// Python's Path.suffix behaves for the cases that matter here.
+// pathSuffix returns the file extension without its dot for the filename
+// suffixes that matter here.
 func pathSuffix(path string) string {
 	base := filepath.Base(path)
 	idx := strings.LastIndex(base, ".")
@@ -357,9 +356,9 @@ func pathSuffix(path string) string {
 	return base[idx+1:]
 }
 
-// pyRepr formats a string the way Python's repr does for the simple
+// reprString formats a string as a single-quoted literal for the simple
 // identifiers that appear in validation errors; empty stands for None.
-func pyRepr(s string) string {
+func reprString(s string) string {
 	if s == "" {
 		return "None"
 	}
@@ -378,7 +377,7 @@ func firstRunes(s string, n int) string {
 }
 
 // fromRunes returns s from rune index start onward, or "" when start is past
-// the end (matching Python's s[start:] slicing).
+// the end.
 func fromRunes(s string, start int) string {
 	runes := []rune(s)
 	if start >= len(runes) {
@@ -387,9 +386,9 @@ func fromRunes(s string, start int) string {
 	return string(runes[start:])
 }
 
-// pySplitLines mirrors Python's str.splitlines, which splits on \r\n, \r, \n
-// and the other Unicode line boundaries while keeping empty lines.
-func pySplitLines(s string) []string {
+// splitLines splits on \r\n, \r, \n, \v, \f, \x1c-\x1f, \u0085, \u2028 and \u2029
+// while keeping empty lines.
+func splitLines(s string) []string {
 	runes := []rune(s)
 	var lines []string
 	start := 0

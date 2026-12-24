@@ -1,7 +1,7 @@
 // Package browser holds Discord's browser session and persistent-server layer.
 //
-// The Python original keeps sessions alive with context managers; the Go port
-// requires an explicit (*Session).Close() call instead.
+// Sessions stay alive until an explicit (*Session).Close() call; there are no
+// automatic scopes.
 package browser
 
 import (
@@ -23,7 +23,7 @@ import (
 )
 
 // Geometry is a pinned screen/window size. A zero Geometry means "let the
-// browser choose" (Python launch_geometry returning {}).
+// browser choose".
 type Geometry struct {
 	Width  int
 	Height int
@@ -97,13 +97,12 @@ type Profile int
 const (
 	// ProfileInteractive is the default: images and media load normally.
 	ProfileInteractive Profile = iota
-	// ProfileBot blocks images (utils.py:966-968:
-	// permissions.default.image=2), intended for headless bot sessions.
+	// ProfileBot blocks images (permissions.default.image=2), intended for
+	// headless bot sessions.
 	ProfileBot
 )
 
-// LaunchOptions are the browser launch settings (the Python start_browser /
-// login_from_creds launch kwargs as a struct).
+// LaunchOptions are the browser launch settings.
 type LaunchOptions struct {
 	Headless       bool
 	Humanize       bool
@@ -147,9 +146,9 @@ const defaultFFVersion = "159"
 
 // Session is a live browser + page that stays open until Close is called.
 //
-// Close has the same ownership rules as Python Session.close: a normal session
-// closes its context, browser and Playwright driver; an attached session never
-// closes the shared browser, and keeps its context when KeepContext is set.
+// Close has these ownership rules: a normal session closes its context,
+// browser and Playwright driver; an attached session never closes the shared
+// browser, and keeps its context when KeepContext is set.
 type Session struct {
 	Playwright  *playwright.Playwright
 	Browser     playwright.Browser
@@ -442,8 +441,8 @@ func WaitUntilLoggedIn(page playwright.Page, timeoutS ...float64) bool {
 
 // OpenContext creates a browser context, optionally restoring a saved session.
 // An empty or missing session path produces a fresh context. The variadic
-// argument is the session path; the Python `os` fingerprint argument is not
-// supported by the plain Playwright context used here.
+// argument is the session path; the OS fingerprint argument is not supported
+// by the plain Playwright context used here.
 func OpenContext(browser playwright.Browser, sessionPath ...string) (playwright.BrowserContext, error) {
 	if browser == nil {
 		return nil, errors.New("nil browser")
@@ -577,13 +576,13 @@ func fingerprintGenerateOptions(opts LaunchOptions) fingerprint.GenerateOptions 
 
 // buildBrowserEnv merges the process environment with extra, then adds the
 // generated fingerprint's CAMOU_CONFIG_<n> variables (fingerprint.ChunkedEnv)
-// and returns the Firefox user prefs launch_options sets for the covered
-// options. Caller-supplied CAMOU_CONFIG_* vars already in the process/extra
-// environment win: generation is skipped, matching the previous override
-// behavior and utils.py's {**get_env_vars(config), **env} ordering.
+// and returns the Firefox user prefs set for the covered options.
+// Caller-supplied CAMOU_CONFIG_* vars already in the process/extra environment
+// win: generation is skipped, preserving the previous override behavior and
+// the extra-over-process env ordering.
 //
-// humanize maps to config["humanize"]=true via set_into (utils.py:950-951),
-// the same key the Camoufox binary reads for its mouse humanization.
+// humanize maps to config["humanize"]=true, the same key the Camoufox binary
+// reads for its mouse humanization.
 func buildBrowserEnv(extra map[string]string, opts LaunchOptions) (map[string]string, map[string]any, error) {
 	env := processEnvMap()
 	for k, v := range extra {
@@ -617,12 +616,12 @@ func buildBrowserEnv(extra map[string]string, opts LaunchOptions) (map[string]st
 	for k, v := range opts.FirefoxUserPrefs {
 		prefs[k] = v
 	}
-	// launch_options merges its WebGL prefs with merge_into: caller prefs win.
+	// WebGL prefs only fill keys the caller has not already set; caller prefs win.
 	for k, v := range result.FirefoxUserPrefs {
 		fingerprint.SetInto(prefs, k, v)
 	}
-	// block_images assigns firefox_user_prefs['permissions.default.image'] = 2
-	// directly (utils.py:966-968), so it overwrites a caller pref.
+	// BlockImages forces permissions.default.image = 2 directly, so it
+	// overwrites a caller pref.
 	if gen.BlockImages {
 		prefs["permissions.default.image"] = 2
 	}

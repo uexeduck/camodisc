@@ -12,14 +12,14 @@ import (
 type Config = map[string]any
 
 // ModernScreenFloor is the smallest mainstream screen geometry BrowserForge
-// fingerprints are raised to (fingerprints.py:568).
+// fingerprints are raised to.
 const (
 	ModernScreenFloorWidth  = 1366
 	ModernScreenFloorHeight = 768
 )
 
 // MergeInto copies keys from source into target only where target does not
-// already have them (utils.py:399-406). Shallow, matching Python.
+// already have them. Shallow: top-level keys only.
 func MergeInto(target, source Config) {
 	if target == nil {
 		return
@@ -31,8 +31,7 @@ func MergeInto(target, source Config) {
 	}
 }
 
-// SetInto sets key in target only if it is not already present
-// (utils.py:409-415).
+// SetInto sets key in target only if it is not already present.
 func SetInto(target Config, key string, value any) {
 	if target == nil {
 		return
@@ -43,8 +42,7 @@ func SetInto(target Config, key string, value any) {
 }
 
 // IsDomainSet reports whether any key in config matches one of properties.
-// Properties ending in '.' or ':' match by prefix; others match exactly
-// (utils.py:418-434).
+// Properties ending in '.' or ':' match by prefix; others match exactly.
 func IsDomainSet(config Config, properties ...string) bool {
 	for _, prop := range properties {
 		if prop == "" {
@@ -67,7 +65,7 @@ func IsDomainSet(config Config, properties ...string) bool {
 }
 
 // DetermineUAOS maps a user agent to Camoufox's target OS code: "mac", "win",
-// or "lin" (utils.py:312-323, mirroring ua_parser's OS family prefixes).
+// or "lin".
 func DetermineUAOS(userAgent string) string {
 	if strings.Contains(userAgent, "Windows") {
 		return "win"
@@ -90,9 +88,9 @@ func hostOS() string {
 }
 
 // GetTargetOS derives the target OS from config's navigator.userAgent, or the
-// host OS when no UA is set (utils.py:302-309).
+// host OS when no UA is set.
 func GetTargetOS(config Config) string {
-	if raw, ok := config["navigator.userAgent"]; ok && pyTruthy(raw) {
+	if raw, ok := config["navigator.userAgent"]; ok && isTruthy(raw) {
 		if ua, ok := raw.(string); ok {
 			return DetermineUAOS(ua)
 		}
@@ -101,7 +99,7 @@ func GetTargetOS(config Config) string {
 }
 
 // FixNavigatorArch forces navigator.platform and navigator.oscpu to match the
-// Linux architecture in the UA (fingerprints.py:319-343).
+// Linux architecture in the UA.
 func FixNavigatorArch(config Config, targetOS string) {
 	if targetOS != "lin" {
 		return
@@ -133,8 +131,7 @@ func valueEqualsString(value any, want string) bool {
 }
 
 // FixScreenNoTaskbar ensures screen.availHeight < screen.height and clamps
-// window.outerHeight/innerHeight to the new available height
-// (fingerprints.py:346-371).
+// window.outerHeight/innerHeight to the new available height.
 func FixScreenNoTaskbar(config Config, targetOS string) {
 	swV, okSW := config["screen.width"]
 	shV, okSH := config["screen.height"]
@@ -143,7 +140,7 @@ func FixScreenNoTaskbar(config Config, targetOS string) {
 	if !okSW || !okSH || !okAW || !okAH {
 		return
 	}
-	if !pyTruthy(swV) || !pyTruthy(shV) || !numericEqual(awV, swV) || !numericEqual(ahV, shV) {
+	if !isTruthy(swV) || !isTruthy(shV) || !numericEqual(awV, swV) || !numericEqual(ahV, shV) {
 		return
 	}
 	shN, ok := toNum(shV)
@@ -162,7 +159,7 @@ func FixScreenNoTaskbar(config Config, targetOS string) {
 	putNum(config, "screen.availHeight", newAvail, availAsInt)
 
 	ohV, hasOH := config["window.outerHeight"]
-	if !hasOH || !pyTruthy(ohV) {
+	if !hasOH || !isTruthy(ohV) {
 		return
 	}
 	ohN, okOH := toNum(ohV)
@@ -170,7 +167,7 @@ func FixScreenNoTaskbar(config Config, targetOS string) {
 		return
 	}
 	ihV, hasIH := config["window.innerHeight"]
-	ihTruth := hasIH && pyTruthy(ihV)
+	ihTruth := hasIH && isTruthy(ihV)
 	ihN, okIH := toNum(ihV)
 	if ihTruth && !okIH {
 		return
@@ -187,7 +184,7 @@ func FixScreenNoTaskbar(config Config, targetOS string) {
 }
 
 // ClampWindowDimensions enforces inner <= outer <= avail <= screen on both
-// axes (fingerprints.py:374-406).
+// axes.
 func ClampWindowDimensions(config Config) {
 	for _, axis := range []struct {
 		cap   string
@@ -211,7 +208,7 @@ func ClampWindowDimensions(config Config) {
 		innerN, innerOK := toNum(innerV)
 
 		// avail must not exceed screen.
-		if pyTruthy(screenV) && pyTruthy(availV) && screenOK && availOK && availN > screenN {
+		if isTruthy(screenV) && isTruthy(availV) && screenOK && availOK && availN > screenN {
 			config[availKey] = screenV
 		}
 
@@ -225,16 +222,16 @@ func ClampWindowDimensions(config Config) {
 			outerCapV = screenV
 		}
 		outerCapN, outerCapOK := toNum(outerCapV)
-		if pyTruthy(outerV) && pyTruthy(outerCapV) && outerOK && outerCapOK && outerN > outerCapN {
+		if isTruthy(outerV) && isTruthy(outerCapV) && outerOK && outerCapOK && outerN > outerCapN {
 			chrome := 0.0
-			if pyTruthy(innerV) {
+			if isTruthy(innerV) {
 				if !innerOK {
 					continue
 				}
 				chrome = math.Max(0, outerN-innerN)
 			}
 			config[outerKey] = outerCapV
-			if pyTruthy(innerV) {
+			if isTruthy(innerV) {
 				asInt := isIntKind(outerCapV) && isIntKind(innerV)
 				putNum(config, innerKey, math.Max(1, outerCapN-chrome), asInt)
 			}
@@ -248,15 +245,15 @@ func ClampWindowDimensions(config Config) {
 		outerClampedN, outerClampedOK := toNum(outerClampedV)
 		innerNowV := config[innerKey]
 		innerNowN, innerNowOK := toNum(innerNowV)
-		if pyTruthy(innerNowV) && pyTruthy(outerClampedV) && innerNowOK && outerClampedOK && innerNowN > outerClampedN {
+		if isTruthy(innerNowV) && isTruthy(outerClampedV) && innerNowOK && outerClampedOK && innerNowN > outerClampedN {
 			config[innerKey] = outerClampedV
 		}
 	}
 }
 
 // ClampScreenToDisplay shrinks screen.width/height to maxWidth/maxHeight,
-// preserving the screen-to-avail taskbar delta (fingerprints.py:409-436).
-// A non-positive bound is treated as unset (Python None).
+// preserving the screen-to-avail taskbar delta. A non-positive bound is treated
+// as unset.
 func ClampScreenToDisplay(config Config, maxWidth, maxHeight int) {
 	for _, axis := range []struct {
 		name string
@@ -271,7 +268,7 @@ func ClampScreenToDisplay(config Config, maxWidth, maxHeight int) {
 		screenKey := "screen." + axis.name
 		screenV := config[screenKey]
 		screenN, screenOK := toNum(screenV)
-		if !pyTruthy(screenV) || !screenOK || screenN <= float64(axis.cap) {
+		if !isTruthy(screenV) || !screenOK || screenN <= float64(axis.cap) {
 			continue
 		}
 		availKey := "screen.availWidth"
@@ -281,7 +278,7 @@ func ClampScreenToDisplay(config Config, maxWidth, maxHeight int) {
 		availV := config[availKey]
 		availN, availOK := toNum(availV)
 		config[screenKey] = axis.cap
-		if pyTruthy(availV) && availOK {
+		if isTruthy(availV) && availOK {
 			gap := math.Max(0, screenN-availN)
 			value := math.Max(1, float64(axis.cap)-gap)
 			asInt := isIntKind(screenV) && isIntKind(availV)
@@ -291,7 +288,7 @@ func ClampScreenToDisplay(config Config, maxWidth, maxHeight int) {
 }
 
 // ClampWindowPosition keeps the window box inside the screen:
-// 0 <= screenX/Y <= screen - outer (fingerprints.py:439-452).
+// 0 <= screenX/Y <= screen - outer.
 func ClampWindowPosition(config Config) {
 	for _, item := range []struct {
 		cap    string
@@ -307,7 +304,7 @@ func ClampWindowPosition(config Config) {
 		if !hasPos || posV == nil {
 			continue
 		}
-		if !pyTruthy(screenV) || !pyTruthy(outerV) {
+		if !isTruthy(screenV) || !isTruthy(outerV) {
 			continue
 		}
 		screenN, screenOK := toNum(screenV)
@@ -335,12 +332,11 @@ func ClampWindowPosition(config Config) {
 }
 
 // RaiseScreenToModernFloor lifts netbook-era screen geometry to
-// ModernScreenFloor while keeping the screen-to-avail gap
-// (fingerprints.py:571-601).
+// ModernScreenFloor while keeping the screen-to-avail gap.
 func RaiseScreenToModernFloor(config Config) {
 	swV, okSW := config["screen.width"]
 	shV, okSH := config["screen.height"]
-	if !okSW || !okSH || !pyTruthy(swV) || !pyTruthy(shV) {
+	if !okSW || !okSH || !isTruthy(swV) || !isTruthy(shV) {
 		return
 	}
 	swN, okSWN := toNum(swV)
@@ -357,11 +353,11 @@ func RaiseScreenToModernFloor(config Config) {
 	awN, okAW := toNum(awV)
 	ahN, okAH := toNum(ahV)
 	var gapW, gapH *float64
-	if hasAW && pyTruthy(awV) && okAW {
+	if hasAW && isTruthy(awV) && okAW {
 		gap := swN - awN
 		gapW = &gap
 	}
-	if hasAH && pyTruthy(ahV) && okAH {
+	if hasAH && isTruthy(ahV) && okAH {
 		gap := shN - ahN
 		gapH = &gap
 	}
@@ -389,7 +385,7 @@ func RaiseScreenToModernFloor(config Config) {
 }
 
 // SetMediaDevicesDefaults spoofs plausible enumerateDevices() entries unless
-// any mediaDevices: key is already set (fingerprints.py:455-470).
+// any mediaDevices: key is already set.
 func SetMediaDevicesDefaults(config Config) {
 	for key := range config {
 		if strings.HasPrefix(key, "mediaDevices:") {
@@ -404,8 +400,10 @@ func SetMediaDevicesDefaults(config Config) {
 
 // -- Numeric and truthiness helpers ---------------------------------------
 
-// pyTruthy mirrors Python's bool() for values that appear in CAMOU_CONFIG.
-func pyTruthy(value any) bool {
+// isTruthy reports the truthiness of a CAMOU_CONFIG value: false for nil, false
+// bools, empty strings, zero numbers, and empty slices/maps/arrays; true
+// otherwise.
+func isTruthy(value any) bool {
 	switch v := value.(type) {
 	case nil:
 		return false

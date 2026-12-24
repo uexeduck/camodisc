@@ -1,5 +1,5 @@
-// Package messaging ports discordlib/messaging.py: acting on messages by
-// sending, editing, replying, reacting and deleting them.
+// Package messaging acts on messages by sending, editing, replying, reacting
+// and deleting them.
 //
 // Sending goes through the browser composer so it looks like a real client and
 // benefits from the Camoufox fingerprint; the rest use the REST API.
@@ -29,15 +29,16 @@ import (
 )
 
 const (
-	// apiTokenWait is wait_for_token's default budget in api_request.
+	// apiTokenWait is the default token wait budget for API requests.
 	apiTokenWait = 8 * time.Second
-	// apiMessagesTokenWait is api_messages' default wait_token_s=2.0.
+	// apiMessagesTokenWait is the default token wait for message reads, in
+	// seconds.
 	apiMessagesTokenWait = 2.0
-	// tokenPoll is the poll interval used by wait_for_token.
+	// tokenPoll is the poll interval used while waiting for the token.
 	tokenPoll = 400 * time.Millisecond
 )
 
-// DeleteMessagesOptions mirrors delete_messages' keyword arguments.
+// DeleteMessagesOptions configures DeleteMessages.
 type DeleteMessagesOptions struct {
 	// DelayS paces successful deletes (default 0.4 seconds).
 	DelayS float64
@@ -47,20 +48,20 @@ type DeleteMessagesOptions struct {
 	OnProgress func(index, total int, messageID string, ok bool)
 }
 
-// DeleteMessagesResult is what delete_messages returns.
+// DeleteMessagesResult is what DeleteMessages returns.
 type DeleteMessagesResult struct {
 	Deleted []string `json:"deleted"`
 	Failed  []string `json:"failed"`
 }
 
-// EditMessageOptions mirrors edit_message's keyword arguments.
+// EditMessageOptions configures EditMessage.
 type EditMessageOptions struct {
 	// Verify reads the server's stored copy back and requires an exact match.
 	// nil defaults to true.
 	Verify *bool
 }
 
-// SendMessageOptions mirrors send_message's keyword arguments.
+// SendMessageOptions configures SendMessage.
 type SendMessageOptions struct {
 	// TimeoutS bounds navigation and confirmation. <= 0 defaults to 45.
 	TimeoutS int
@@ -225,7 +226,7 @@ func EditMessage(
 		return nil, fmt.Errorf(
 			"edit was accepted but the stored content differs.\n"+
 				"  wanted: %s\n  stored: %s",
-			pyRepr(text), pyRepr(msg.Content),
+			reprString(text), reprString(msg.Content),
 		)
 	}
 	return msg, nil
@@ -436,7 +437,7 @@ func confirmSent(
 // Types via the composer, verifies the composer holds the exact text, presses
 // Enter, then confirms the message via the REST API (falling back to the DOM).
 // Returns nil, nil if the text could not be placed in the composer at all, or
-// when confirm is false (matching the Python return value).
+// when confirm is false.
 func SendMessage(
 	ctx context.Context,
 	page playwright.Page,
@@ -862,11 +863,39 @@ func AttachFiles(
 	files []string,
 	opts AttachOptions,
 ) (bool, error) {
+	_, ok, err := attachFiles(ctx, page, channelURL, files, opts)
+	return ok, err
+}
+
+// AttachFilesDetailed is AttachFiles plus the confirmed message: it returns
+// the landed message when confirmation succeeds, or (nil, nil) when the
+// upload was not confirmed (including when confirmation is disabled).
+func AttachFilesDetailed(
+	ctx context.Context,
+	page playwright.Page,
+	channelURL string,
+	files []string,
+	opts AttachOptions,
+) (*discord.Message, error) {
+	msg, ok, err := attachFiles(ctx, page, channelURL, files, opts)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return msg, nil
+}
+
+func attachFiles(
+	ctx context.Context,
+	page playwright.Page,
+	channelURL string,
+	files []string,
+	opts AttachOptions,
+) (*discord.Message, bool, error) {
 	paths := make([]string, 0, len(files))
 	for _, f := range files {
 		path, err := resolveFile(f)
 		if err != nil {
-			return false, err
+			return nil, false, err
 		}
 		paths = append(paths, path)
 	}
@@ -887,23 +916,23 @@ func AttachFiles(
 	}
 
 	if err := reading.GotoChannel(page, channelURL, reading.GotoChannelOptions{TimeoutS: timeoutS}); err != nil {
-		return false, err
+		return nil, false, err
 	}
 	if err := page.Locator(constants.FileInputSelector).First().SetInputFiles(paths); err != nil {
-		return false, err
+		return nil, false, err
 	}
 	page.WaitForTimeout(750)
 
 	if opts.Text != "" && !composer.TypeMessage(page, opts.Text, timeoutS, 3, nil) {
-		return false, nil
+		return nil, false, nil
 	}
 
 	if err := pressEnter(page); err != nil {
-		return false, err
+		return nil, false, err
 	}
 
 	if !confirm {
-		return true, nil
+		return nil, true, nil
 	}
 
 	names := make([]string, len(paths))
@@ -919,9 +948,9 @@ func AttachFiles(
 			"[discordlib] %v had not appeared in the channel after %ds; the upload may still be pending\n",
 			names, timeoutS,
 		)
-		return false, nil
+		return nil, false, nil
 	}
-	return true, nil
+	return landed, true, nil
 }
 
 // apiRequest calls Discord's REST API with the page's session token. It
@@ -986,9 +1015,9 @@ func validateSnowflake(value any, name string) (string, error) {
 	return s, nil
 }
 
-// apiMessages mirrors api_messages: the bool is false when no token is
-// available or the request fails, so callers can fall back to the DOM. A
-// successful empty response is (empty slice, true).
+// apiMessages reads recent messages through the API: the bool is false when no
+// token is available or the request fails, so callers can fall back to the DOM.
+// A successful empty response is (empty slice, true).
 func apiMessages(
 	ctx context.Context,
 	page playwright.Page,
@@ -1050,7 +1079,8 @@ func parseInt64(id string) (int64, error) {
 	return strconv.ParseInt(id, 10, 64)
 }
 
-// quoteEmoji matches Python's urllib.parse.quote(s) with its default safe="/".
+// quoteEmoji percent-encodes s as a URL path segment, leaving ASCII letters,
+// digits, '-', '_', '.', '~' and '/' unchanged.
 func quoteEmoji(s string) string {
 	const hex = "0123456789ABCDEF"
 	var b strings.Builder
@@ -1070,9 +1100,9 @@ func quoteEmoji(s string) string {
 	return b.String()
 }
 
-// pyRepr formats a string like Python's repr for the error messages that
-// include one.
-func pyRepr(s string) string {
+// reprString formats a string as a single-quoted literal for the error
+// messages that include one.
+func reprString(s string) string {
 	escaped := strings.ReplaceAll(s, "\\", "\\\\")
 	escaped = strings.ReplaceAll(escaped, "'", "\\'")
 	escaped = strings.ReplaceAll(escaped, "\n", "\\n")

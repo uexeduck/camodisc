@@ -22,7 +22,7 @@ This tracks everything still to sort out and test.
 ## Quality / publish prep
 
 - [x] Install + first run of `golangci-lint` (0 issues)
-- [x] JS tools in `app/ren-bot/tools/` — deleted (dead code), eval data archived out of repo
+- [x] Dead JS tools/tests — deleted; eval data archived out of repo
 - [x] License choice: MIT (LICENSE file + Camoufox data attribution)
 - [x] Fresh git repo at root, initial commit, tags `v0.1.0` + `v0.2.0` (push pending user remote/identity)
 - [ ] Optional: GoReleaser binaries + version stamping
@@ -46,7 +46,7 @@ Library first, then daemon + CLI wiring for each:
 
 Skipped by user decision: partially-implemented items (CLI flags for
 poll-voters/list-pins, humanize depth, fingerprint parity incl. synthetic
-BrowserForge + geoip). Voice/gateway parked (Dyno later). Ren-bot removed from tree (user call).
+BrowserForge + geoip). Voice/gateway parked (Dyno later).
 
 ## Deliberate deferrals (documented in docs/go-rewrite.md)
 

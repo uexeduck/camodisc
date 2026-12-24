@@ -38,15 +38,14 @@ const (
 // is data on the client rather than something read from a live Playwright page.
 //
 // HTTP may be nil, in which case a client with a 20s per-request timeout is
-// used. A nil Token behaves like Python's "no session token" failure.
+// used. A nil Token fails with "no session token".
 type Client struct {
 	Token string
 	HTTP  *http.Client
 }
 
 // CurrentUser is the logged-in account, straight from Discord's /users/@me.
-// DisplayName mirrors Python's `display_name`: global_name falling back to
-// username.
+// DisplayName is global_name, falling back to username.
 type CurrentUser struct {
 	ID          string `json:"id"`
 	Username    string `json:"username"`
@@ -202,9 +201,9 @@ func (c *Client) request(ctx context.Context, method, path string, body any, ret
 // every subsequent poll sees nothing and reports failure for work that actually
 // succeeded.
 //
-// Python's `wait_token_s` indirection lives on the caller side here (see
+// Waiting for the session token lives on the caller side here (see
 // WaitForToken / WaitUntilAuthenticated) because the token is decoupled from
-// the browser. Retries mirror api_messages: two total attempts.
+// the browser. Retries: two total attempts.
 func (c *Client) APIMessages(ctx context.Context, channelID any, limit int) ([]APIMessage, error) {
 	if limit <= 0 {
 		limit = 10
@@ -266,8 +265,7 @@ func (c *Client) WhoAmI(ctx context.Context) (CurrentUser, bool) {
 //
 // Same shape as every other reader -- the API's payload is flattened, so
 // `author` is a display name and not a nested object. Invalid channel
-// references return an error (Python raises ValueError); API failures collapse
-// to an empty slice like Python's `api_messages(...) or []`.
+// references return an error; API failures collapse to an empty slice.
 func (c *Client) MyMessages(ctx context.Context, channelOrURL any, limit int) ([]Message, error) {
 	channelID, ok := utils.ChannelIDOf(channelOrURL)
 	if !ok || channelID == "" {
@@ -359,7 +357,7 @@ func (c *Client) APIHistory(ctx context.Context, channelOrURL any, limit, pageSi
 		}
 	}
 
-	// Python: collected.sort(key=lambda m: int(m["id"]))
+	// Sort by numeric message id.
 	sort.SliceStable(collected, func(i, j int) bool {
 		return parseID(collected[i].ID) < parseID(collected[j].ID)
 	})
@@ -386,7 +384,7 @@ func LocalToken(page playwright.Page) string {
 		raw, err := page.Evaluate("() => localStorage.getItem('token')")
 		if err == nil && raw != nil {
 			if s, ok := raw.(string); ok {
-				// Python: str(raw).strip('"')
+				// Trim surrounding double quotes from the raw value.
 				if token := strings.Trim(s, "\""); token != "" {
 					return token
 				}

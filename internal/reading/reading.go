@@ -3,7 +3,7 @@
 //
 // Discord only renders a window of messages and drops the ones scrolled past,
 // so anything that needs the whole channel has to accumulate as it pages
-// upward. This is a port of discordlib/reading.py.
+// upward.
 package reading
 
 import (
@@ -285,8 +285,7 @@ const clientRenderedJS = `() => {
   return painted || text.length > 0;
 }`
 
-// ScrollerPosition is the position of the message scroller, mirroring the
-// Python scroller_info dict keys.
+// ScrollerPosition is the position of the message scroller.
 type ScrollerPosition struct {
 	ScrollTop    int  `json:"scrollTop"`
 	ScrollHeight int  `json:"scrollHeight"`
@@ -296,8 +295,8 @@ type ScrollerPosition struct {
 }
 
 // EphemeralMessage is an ephemeral message currently rendered in the channel.
-// Python returns these as dicts with id/li_id/content/text/source; they do not
-// have the full discord.Message shape (no author, timestamp, embeds, ...).
+// It carries id/li_id/content/text/source; it does not have the full
+// discord.Message shape (no author, timestamp, embeds, ...).
 type EphemeralMessage struct {
 	ID      string `json:"id"`
 	LiID    string `json:"li_id"`
@@ -306,7 +305,7 @@ type EphemeralMessage struct {
 	Source  string `json:"source"`
 }
 
-// ReadHistoryOptions are the keyword arguments of Python's read_history.
+// ReadHistoryOptions configures ReadHistory.
 type ReadHistoryOptions struct {
 	// MaxPages caps the number of pages fetched (default 60).
 	MaxPages int
@@ -319,8 +318,8 @@ type ReadHistoryOptions struct {
 	BackToBottom *bool
 }
 
-// ReadMessagesOptions are the keyword arguments of Python's read_messages.
-// The history knobs are forwarded to ReadHistory when Full is set.
+// ReadMessagesOptions configures ReadMessages. The history knobs are forwarded
+// to ReadHistory when Full is set.
 type ReadMessagesOptions struct {
 	Full         bool
 	MaxPages     int
@@ -329,20 +328,20 @@ type ReadMessagesOptions struct {
 	BackToBottom *bool
 }
 
-// GotoChannelOptions are the keyword arguments of Python's goto_channel.
+// GotoChannelOptions configures GotoChannel.
 type GotoChannelOptions struct {
 	// TimeoutS is the overall budget seed in seconds (default 45).
 	TimeoutS int
 	// Force reloads even when the page is already on the channel.
 	Force bool
-	// RequireComposer makes the composer the readiness proof (default when
-	// nil, matching Python). Read-only/locked channels render the message list
+	// RequireComposer makes the composer the readiness proof (default true when
+	// nil). Read-only/locked channels render the message list
 	// with no composer, so DOM readers should set this to false to accept a
 	// rendered message list on the channel instead.
 	RequireComposer *bool
 }
 
-// WaitForMessageOptions are the keyword arguments of Python's wait_for_message.
+// WaitForMessageOptions configures WaitForMessage.
 type WaitForMessageOptions struct {
 	// TimeoutS is how long to wait, in seconds (default 20).
 	TimeoutS int
@@ -351,7 +350,7 @@ type WaitForMessageOptions struct {
 }
 
 // domMessage is the full DOM row, including the fields (li_id, author_ref)
-// that discord.Message does not carry but _resolve_authors needs.
+// that discord.Message does not carry but author resolution needs.
 type domMessage struct {
 	ID              string               `json:"id"`
 	LiID            string               `json:"li_id"`
@@ -636,7 +635,7 @@ func parseSnowflake(id string) int64 {
 	return n
 }
 
-// tailLimit mirrors Python slicing msgs[-limit:].
+// tailLimit keeps the last limit items.
 func tailLimit[T any](items []T, limit int) []T {
 	if limit > 0 {
 		if len(items) <= limit {
@@ -862,8 +861,8 @@ func AppPrompt(page playwright.Page) *string {
 }
 
 // DismissAppPrompt chooses "Continue in Browser" when Discord is asking about
-// the app. It returns a pointer to the button's label when it was clicked,
-// matching Python's Optional[str] (nil on absence or error).
+// the app. It returns a pointer to the button's label when it was clicked, or
+// nil when the button is absent or an error occurs.
 func DismissAppPrompt(page playwright.Page) *string {
 	return appPromptEval(page, true)
 }

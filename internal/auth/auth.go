@@ -34,7 +34,8 @@ func LoadCreds(path string) (Creds, error) {
 	if err != nil {
 		return Creds{}, fmt.Errorf("read creds %s: %w", path, err)
 	}
-	// Python reads with errors="ignore", so drop invalid UTF-8 bytes.
+	// Drop invalid UTF-8 bytes instead of failing; the credentials file may
+	// have been written with a non-UTF-8 encoding.
 	text := strings.ToValidUTF8(string(raw), "")
 	data := make(map[string]string)
 	for _, line := range splitLines(text) {
@@ -52,8 +53,8 @@ func LoadCreds(path string) (Creds, error) {
 	}, nil
 }
 
-// splitLines mirrors Python str.splitlines for the line-boundary characters it
-// recognizes. Empty lines are dropped, which is fine because callers ignore them.
+// splitLines splits text on \r\n, \r, \n, \v, \f, \x1c-\x1f, \u0085, \u2028 and
+// \u2029. Empty lines are dropped, which is fine because callers ignore them.
 func splitLines(text string) []string {
 	return strings.FieldsFunc(text, func(r rune) bool {
 		switch r {
@@ -147,8 +148,8 @@ func SubmitLogin(page playwright.Page, dryRun bool, timeoutS int) (bool, error) 
 			emailDisplay = "<empty>"
 		}
 		fmt.Printf("[discordlib]   email          : %s\n", emailDisplay)
-		fmt.Printf("[discordlib]   password filled: %s\n", pyBool(hasPassword))
-		fmt.Printf("[discordlib]   submit visible : %s\n", pyBool(visible))
+		fmt.Printf("[discordlib]   password filled: %s\n", boolString(hasPassword))
+		fmt.Printf("[discordlib]   submit visible : %s\n", boolString(visible))
 		return false, nil
 	}
 
@@ -210,7 +211,7 @@ func WaitForUser(msg string) {
 	}
 }
 
-func pyBool(v bool) string {
+func boolString(v bool) string {
 	if v {
 		return "True"
 	}

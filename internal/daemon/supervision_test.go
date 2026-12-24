@@ -134,8 +134,8 @@ func (f *supervisedFake) ListThreads(ctx context.Context, url string) ([]discord
 
 func (f *supervisedFake) JoinThread(ctx context.Context, threadID string) error { return nil }
 
-func (f *supervisedFake) Attach(ctx context.Context, url string, paths []string) (bool, error) {
-	return true, nil
+func (f *supervisedFake) Attach(ctx context.Context, url string, paths []string) (*discord.Message, error) {
+	return &discord.Message{ID: "fake-attach-id"}, nil
 }
 
 func (f *supervisedFake) Export(ctx context.Context, url, format string, limit *int, source string) (string, export.Meta, error) {

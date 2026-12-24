@@ -49,7 +49,7 @@ type Message struct {
 	Embeds          []Embed      `json:"embeds"`
 	Reactions       []Reaction   `json:"reactions"`
 	Stickers        []Sticker    `json:"stickers"`
-	// Further field produced by _api_message_flat beyond reactions.
+	// Further field produced by FlattenAPIMessage beyond reactions.
 	Source string `json:"source"`
 	// Poll is present on messages that carry a Discord poll. Results may be
 	// nil on a poll-create response, which only echoes the poll definition.
@@ -216,17 +216,17 @@ type APIMessage struct {
 }
 
 // FlattenAPIMessage reshapes an API message into the same keys the DOM reader
-// returns, mirroring discordlib.api._api_message_flat.
+// returns.
 //
 // Callbacks should not have to care which source a watcher polls, so an API
 // message is flattened to match: a display-name author, and the raw content
 // (mentions stay as `<@id>` markup, exactly as Discord stores them). Missing
-// strings flatten to "" and slices are always non-nil, matching the Python
-// shape (None / [] respectively) as closely as the shared Go contract allows.
+// strings flatten to "" and slices are always non-nil, as closely as the
+// shared Go contract allows.
 func FlattenAPIMessage(raw APIMessage) Message {
 	var authorName, authorID string
 	if raw.Author != nil {
-		// Python: author.get("global_name") or author.get("username")
+		// Prefer global_name, falling back to username.
 		authorName = raw.Author.GlobalName
 		if authorName == "" {
 			authorName = raw.Author.Username

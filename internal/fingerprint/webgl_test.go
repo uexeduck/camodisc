@@ -345,7 +345,7 @@ func TestSampleWebGLForConfigFallbackAndUserPair(t *testing.T) {
 		t.Errorf("webGl2Enabled must be popped before merge")
 	}
 
-	// User-set invalid pair errors like Python instead of being overwritten.
+	// User-set invalid pair errors instead of being overwritten.
 	userConfig := Config{}
 	for k, v := range winPair {
 		userConfig[k] = v

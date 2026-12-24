@@ -998,9 +998,8 @@ func TestFontSubsetInvariants(t *testing.T) {
 }
 
 func TestGenerateBlockImagesPref(t *testing.T) {
-	// Python launch_options block_images (utils.py:966-968) sets exactly one
-	// Firefox user pref: permissions.default.image = 2, and no CAMOU_CONFIG
-	// keys.
+	// BlockImages sets exactly one Firefox user pref:
+	// permissions.default.image = 2, and no CAMOU_CONFIG keys.
 	base := GenerateOptions{OS: []string{"windows"}, FFVersion: "150", RandSeed: 42}
 
 	off, err := GenerateWithResult(base)
