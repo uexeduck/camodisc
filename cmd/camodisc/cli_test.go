@@ -901,6 +901,70 @@ func TestDaemonPollPinShapes(t *testing.T) {
 	}
 }
 
+func TestParseArgsDomModeFlags(t *testing.T) {
+	o, err := parseArgs([]string{
+		"--dom-mode",
+		"--thread-create", "probe thread",
+		"--thread-from", "7777777777777777777",
+		"--url", "https://discord.com/channels/1/2",
+	})
+	if err != nil {
+		t.Fatalf("parseArgs: %v", err)
+	}
+	if !o.domMode || o.threadFrom != "7777777777777777777" || o.threadCreate != "probe thread" {
+		t.Fatalf("dom-mode flags = %+v", o)
+	}
+	def, err := parseArgs(nil)
+	if err != nil {
+		t.Fatalf("parseArgs defaults: %v", err)
+	}
+	if def.domMode || def.threadFrom != "" {
+		t.Fatalf("dom-mode defaults = %+v", def)
+	}
+}
+
+func TestDomModeThreadCreateRequiresSourceInDirectMode(t *testing.T) {
+	code, out, errOut := runCLI(t,
+		"--no-daemon", "--dom-mode",
+		"--thread-create", "probe thread",
+		"--url", "https://discord.com/channels/1/2",
+		"--session", filepath.Join(t.TempDir(), "missing-session.json"))
+	if code != 1 || out != "" {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	if !strings.Contains(errOut, "thread creation in dom-mode requires a source message; use --thread-from MSGID with --thread-create") {
+		t.Fatalf("err = %q, want --thread-from directive", errOut)
+	}
+}
+
+func TestDaemonDomModeThreadFromAndWarning(t *testing.T) {
+	url := "https://discord.com/channels/1/2"
+	stub, state := newStubDaemon(t, map[string]func(http.ResponseWriter, *http.Request, []byte){
+		"/threads/from": jsonReply(`{"threadId":"th-from-9"}`),
+	})
+
+	code, out, errOut := runCLI(t,
+		"--dom-mode", "--thread-create", "probe thread", "--thread-from", "777",
+		"--url", url, "--state", state)
+	if code != 0 {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+	if out != "Created thread th-from-9: probe thread\n" {
+		t.Fatalf("out = %q", out)
+	}
+	const wantWarn = "dom-mode applies to the daemon process; restart camodiscd with --dom-mode (CLI will use daemon settings)\n"
+	if errOut != wantWarn {
+		t.Fatalf("errOut = %q, want warning %q", errOut, wantWarn)
+	}
+	reqs := stub.find("/threads/from")
+	if len(reqs) != 1 || reqs[0].Method != http.MethodPost {
+		t.Fatalf("/threads/from reqs = %+v", reqs)
+	}
+	if reqs[0].Body["url"] != url || reqs[0].Body["messageId"] != "777" || reqs[0].Body["name"] != "probe thread" {
+		t.Fatalf("/threads/from body = %v", reqs[0].Body)
+	}
+}
+
 func TestParseArgsSocialFlags(t *testing.T) {
 	o, err := parseArgs([]string{
 		"--group-dm", "3333333333333333333,5555555555555555555",

@@ -25,6 +25,7 @@ type Client struct {
 	session   *browser.Session
 	pool      *pagePool
 	telemetry *telemetry.Collector
+	domMode   bool // route message mutations through the Discord web UI
 
 	mu      sync.Mutex // guards closed
 	closed  bool

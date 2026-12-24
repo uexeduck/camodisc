@@ -321,7 +321,7 @@ func TestResolveOptionsDefaults(t *testing.T) {
 	if r.headless {
 		t.Errorf("default headless = true, want browser default false")
 	}
-	if r.humanize || r.traceNetwork || r.executablePath != "" {
+	if r.domMode || r.humanize || r.traceNetwork || r.executablePath != "" {
 		t.Errorf("unexpected non-zero defaults: %+v", r)
 	}
 	if r.profile != ProfileInteractive {
@@ -337,16 +337,52 @@ func TestResolveOptionsDefaults(t *testing.T) {
 		Humanize:       true,
 		Profile:        ProfileBot,
 		TraceNetwork:   true,
+		DomMode:        true,
 	})
 	if r.sessionPath != "/tmp/s.json" || r.credsPath != "/tmp/c.txt" || r.executablePath != "/bin/camoufox" {
 		t.Errorf("paths not preserved: %+v", r)
 	}
-	if !r.headless || !r.humanize || !r.traceNetwork || r.profile != ProfileBot {
+	if !r.headless || !r.humanize || !r.traceNetwork || !r.domMode || r.profile != ProfileBot {
 		t.Errorf("explicit options not preserved: %+v", r)
 	}
 
 	r = resolveOptions(Options{Headless: &no})
 	if r.headless {
 		t.Errorf("Headless=&false resolved to true")
+	}
+}
+
+func TestCreateThreadDomModeRequiresSourceMessage(t *testing.T) {
+	c := &Client{domMode: true}
+	id, err := c.CreateThread(context.Background(), "https://discord.com/channels/1/2", "probe")
+	if err == nil {
+		t.Fatal("CreateThread in dom-mode returned nil error")
+	}
+	if id != "" {
+		t.Fatalf("CreateThread returned id %q, want empty", id)
+	}
+	if !strings.HasPrefix(err.Error(), "camodisc.CreateThread: ") {
+		t.Fatalf("error = %q, want camodisc.CreateThread prefix", err.Error())
+	}
+	if !strings.Contains(err.Error(), "thread creation in dom-mode requires a source message; use CreateThreadFrom") {
+		t.Fatalf("error = %q, want CreateThreadFrom directive", err.Error())
+	}
+}
+
+func TestCreatePollDomModeRejectsCaption(t *testing.T) {
+	c := &Client{domMode: true}
+	_, err := c.CreatePoll(context.Background(), "https://discord.com/channels/1/2", PollSpec{
+		Content:  "caption",
+		Question: "Q?",
+		Answers:  []PollAnswerSpec{{Text: "Red"}, {Text: "Blue"}},
+	})
+	if err == nil {
+		t.Fatal("CreatePoll with caption in dom-mode returned nil error")
+	}
+	if !strings.HasPrefix(err.Error(), "camodisc.CreatePoll: ") {
+		t.Fatalf("error = %q, want camodisc.CreatePoll prefix", err.Error())
+	}
+	if !strings.Contains(err.Error(), "poll caption/content is not supported in dom-mode; omit content or disable dom-mode") {
+		t.Fatalf("error = %q, want dom-mode caption message", err.Error())
 	}
 }

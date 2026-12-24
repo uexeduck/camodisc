@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/uexeduck/camodisc/internal/discord"
 	"github.com/uexeduck/camodisc/internal/messaging"
 	"github.com/uexeduck/camodisc/internal/slash"
@@ -44,6 +45,24 @@ func (o *liveOps) Typing(ctx context.Context, channelURL string) (bool, error) {
 }
 func (o *liveOps) Delete(ctx context.Context, channelURL string, ids []string) (int, error) {
 	target := strings.Join(ids, ",")
+	if o.domMode {
+		deleted, err := withPooledPage(ctx, o, channelURL, func(page playwright.Page) (int, error) {
+			n := 0
+			for _, id := range ids {
+				if delErr := messaging.DeleteMessageDOM(ctx, page, channelURL, id); delErr != nil {
+					return n, fmt.Errorf("delete %s: %w", id, delErr)
+				}
+				n++
+			}
+			return n, nil
+		})
+		if err != nil {
+			o.record("delete", channelURL, target, err)
+			return deleted, err
+		}
+		o.record("delete", channelURL, target, nil)
+		return deleted, nil
+	}
 	result, err := withPooledPage(ctx, o, channelURL, func(page playwright.Page) (messaging.DeleteMessagesResult, error) {
 		return messaging.DeleteMessages(ctx, page, channelURL, ids, messaging.DeleteMessagesOptions{})
 	})
@@ -56,6 +75,12 @@ func (o *liveOps) Delete(ctx context.Context, channelURL string, ids []string) (
 }
 func (o *liveOps) React(ctx context.Context, channelURL, messageID, emoji string) (bool, error) {
 	ok, err := withPooledPage(ctx, o, channelURL, func(page playwright.Page) (bool, error) {
+		if o.domMode {
+			if reactErr := messaging.ReactDOM(ctx, page, channelURL, messageID, emoji); reactErr != nil {
+				return false, reactErr
+			}
+			return true, nil
+		}
 		return messaging.React(ctx, page, channelURL, messageID, emoji)
 	})
 	if err != nil {
@@ -70,6 +95,13 @@ func (o *liveOps) React(ctx context.Context, channelURL, messageID, emoji string
 	return ok, nil
 }
 func (o *liveOps) Unreact(ctx context.Context, channelURL, messageID, emoji string) error {
+	if o.domMode {
+		err := withPooledPageErr(ctx, o, channelURL, func(page playwright.Page) error {
+			return messaging.UnreactDOM(ctx, page, channelURL, messageID, emoji)
+		})
+		o.record("unreact", channelURL, messageID, err)
+		return err
+	}
 	channelID, err := channelIDForURL(channelURL)
 	if err != nil {
 		o.record("unreact", channelURL, messageID, err)
@@ -83,6 +115,9 @@ func (o *liveOps) Unreact(ctx context.Context, channelURL, messageID, emoji stri
 }
 func (o *liveOps) Edit(ctx context.Context, channelURL, messageID, text string) (*discord.Message, error) {
 	msg, err := withPooledPage(ctx, o, channelURL, func(page playwright.Page) (*discord.Message, error) {
+		if o.domMode {
+			return messaging.EditMessageDOM(ctx, page, channelURL, messageID, text, messaging.SendMessageOptions{})
+		}
 		return messaging.EditMessage(ctx, page, channelURL, messageID, text, messaging.EditMessageOptions{})
 	})
 	if err != nil {
@@ -103,6 +138,9 @@ func (o *liveOps) Edit(ctx context.Context, channelURL, messageID, text string) 
 }
 func (o *liveOps) Reply(ctx context.Context, channelURL, messageID, text string) (*discord.Message, error) {
 	msg, err := withPooledPage(ctx, o, channelURL, func(page playwright.Page) (*discord.Message, error) {
+		if o.domMode {
+			return messaging.ReplyDOM(ctx, page, channelURL, messageID, text, messaging.SendMessageOptions{})
+		}
 		return messaging.ReplyTo(ctx, page, channelURL, messageID, text)
 	})
 	if err != nil {

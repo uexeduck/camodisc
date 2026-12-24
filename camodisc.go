@@ -89,6 +89,15 @@ type Options struct {
 	// TraceNetwork collects request/response timings and redacted network
 	// metadata from pages created by this client.
 	TraceNetwork bool
+	// DomMode routes message mutations through the Discord web UI instead of
+	// direct REST calls: Edit, Delete, Reply, React, Unreact, Pin, Unpin,
+	// CreatePoll, VotePoll, and CreateThreadFrom (thread creation requires a
+	// source message; CreateThread is rejected in dom-mode). Verification
+	// readbacks may still use REST reads. These operations remain REST even in
+	// dom-mode: guild and channel listing, search, channel management, invites,
+	// webhooks, audit log, DM-open (POST /users/@me/channels), and token
+	// refresh.
+	DomMode bool
 }
 
 // resolvedOptions is Options with defaults applied.
@@ -100,6 +109,7 @@ type resolvedOptions struct {
 	humanize       bool
 	profile        Profile
 	traceNetwork   bool
+	domMode        bool
 }
 
 func resolveOptions(opts Options) resolvedOptions {
@@ -110,6 +120,7 @@ func resolveOptions(opts Options) resolvedOptions {
 		humanize:       opts.Humanize,
 		profile:        opts.Profile,
 		traceNetwork:   opts.TraceNetwork,
+		domMode:        opts.DomMode,
 	}
 	if r.sessionPath == "" {
 		r.sessionPath = browser.DefaultSessionPath()
@@ -158,7 +169,9 @@ func Open(ctx context.Context, opts Options) (*Client, error) {
 	if err != nil {
 		return nil, opError("Open", err)
 	}
-	return newClient(session, col), nil
+	client := newClient(session, col)
+	client.domMode = r.domMode
+	return client, nil
 }
 
 // RefreshToken discards the cached REST token and reads a fresh one from the
@@ -354,6 +367,12 @@ func (c *Client) React(ctx context.Context, channelURL, messageID, emoji string)
 	const op = "React"
 	ctx = orBackground(ctx)
 	ok, err := withPooledPage(c, ctx, op, channelURL, func(page playwright.Page) (bool, error) {
+		if c.domMode {
+			if err := messaging.ReactDOM(ctx, page, channelURL, messageID, emoji); err != nil {
+				return false, err
+			}
+			return true, nil
+		}
 		return messaging.React(ctx, page, channelURL, messageID, emoji)
 	})
 	if err != nil {
@@ -369,6 +388,11 @@ func (c *Client) React(ctx context.Context, channelURL, messageID, emoji string)
 func (c *Client) Unreact(ctx context.Context, channelURL, messageID, emoji string) error {
 	const op = "Unreact"
 	ctx = orBackground(ctx)
+	if c.domMode {
+		return withPooledPageErr(c, ctx, op, channelURL, func(page playwright.Page) error {
+			return messaging.UnreactDOM(ctx, page, channelURL, messageID, emoji)
+		})
+	}
 	channelID, err := channelIDForURL(channelURL)
 	if err != nil {
 		return opError(op, err)
@@ -383,6 +407,9 @@ func (c *Client) Edit(ctx context.Context, channelURL, messageID, text string) (
 	const op = "Edit"
 	ctx = orBackground(ctx)
 	msg, err := withPooledPage(c, ctx, op, channelURL, func(page playwright.Page) (*discord.Message, error) {
+		if c.domMode {
+			return messaging.EditMessageDOM(ctx, page, channelURL, messageID, text, messaging.SendMessageOptions{})
+		}
 		return messaging.EditMessage(ctx, page, channelURL, messageID, text, messaging.EditMessageOptions{})
 	})
 	if err != nil {
@@ -399,6 +426,9 @@ func (c *Client) Reply(ctx context.Context, channelURL, messageID, text string) 
 	const op = "Reply"
 	ctx = orBackground(ctx)
 	msg, err := withPooledPage(c, ctx, op, channelURL, func(page playwright.Page) (*discord.Message, error) {
+		if c.domMode {
+			return messaging.ReplyDOM(ctx, page, channelURL, messageID, text, messaging.SendMessageOptions{})
+		}
 		return messaging.ReplyTo(ctx, page, channelURL, messageID, text)
 	})
 	if err != nil {
@@ -415,6 +445,12 @@ func (c *Client) Delete(ctx context.Context, channelURL, messageID string) error
 	const op = "Delete"
 	ctx = orBackground(ctx)
 	ok, err := withPooledPage(c, ctx, op, channelURL, func(page playwright.Page) (bool, error) {
+		if c.domMode {
+			if err := messaging.DeleteMessageDOM(ctx, page, channelURL, messageID); err != nil {
+				return false, err
+			}
+			return true, nil
+		}
 		return messaging.DeleteMessage(ctx, page, channelURL, messageID)
 	})
 	if err != nil {
@@ -427,10 +463,18 @@ func (c *Client) Delete(ctx context.Context, channelURL, messageID string) error
 }
 
 // CreatePoll creates a poll in the channel and returns the created message.
+// In dom-mode the poll is created through the web UI, which does not support a
+// caption/content; a non-empty spec.Content returns an error.
 func (c *Client) CreatePoll(ctx context.Context, channelURL string, spec PollSpec) (Message, error) {
 	const op = "CreatePoll"
 	ctx = orBackground(ctx)
+	if c.domMode && strings.TrimSpace(spec.Content) != "" {
+		return Message{}, opError(op, errors.New("poll caption/content is not supported in dom-mode; omit content or disable dom-mode"))
+	}
 	msg, err := withPooledPage(c, ctx, op, channelURL, func(page playwright.Page) (*discord.Message, error) {
+		if c.domMode {
+			return messaging.CreatePollUI(ctx, page, channelURL, spec, messaging.PollOptions{})
+		}
 		return messaging.CreatePoll(ctx, page, channelURL, spec, messaging.PollOptions{})
 	})
 	if err != nil {
@@ -446,6 +490,11 @@ func (c *Client) CreatePoll(ctx context.Context, channelURL string, spec PollSpe
 func (c *Client) VotePoll(ctx context.Context, channelURL, messageID string, answerIDs []int) error {
 	const op = "VotePoll"
 	ctx = orBackground(ctx)
+	if c.domMode {
+		return withPooledPageErr(c, ctx, op, channelURL, func(page playwright.Page) error {
+			return messaging.VotePollDOM(ctx, page, channelURL, messageID, answerIDs)
+		})
+	}
 	channelID, err := channelIDForURL(channelURL)
 	if err != nil {
 		return opError(op, err)
@@ -477,6 +526,11 @@ func (c *Client) PollResults(ctx context.Context, channelURL, messageID string) 
 func (c *Client) Pin(ctx context.Context, channelURL, messageID string) error {
 	const op = "Pin"
 	ctx = orBackground(ctx)
+	if c.domMode {
+		return withPooledPageErr(c, ctx, op, channelURL, func(page playwright.Page) error {
+			return messaging.PinMessageDOM(ctx, page, channelURL, messageID)
+		})
+	}
 	channelID, err := channelIDForURL(channelURL)
 	if err != nil {
 		return opError(op, err)
@@ -490,6 +544,11 @@ func (c *Client) Pin(ctx context.Context, channelURL, messageID string) error {
 func (c *Client) Unpin(ctx context.Context, channelURL, messageID string) error {
 	const op = "Unpin"
 	ctx = orBackground(ctx)
+	if c.domMode {
+		return withPooledPageErr(c, ctx, op, channelURL, func(page playwright.Page) error {
+			return messaging.UnpinMessageDOM(ctx, page, channelURL, messageID)
+		})
+	}
 	channelID, err := channelIDForURL(channelURL)
 	if err != nil {
 		return opError(op, err)
@@ -604,10 +663,14 @@ func (c *Client) Channels(ctx context.Context, guildID string) ([]Channel, error
 }
 
 // CreateThread creates a public thread named name in channelURL, joins it, and
-// returns the new thread id.
+// returns the new thread id. In dom-mode thread creation must start from a
+// source message; use CreateThreadFrom instead.
 func (c *Client) CreateThread(ctx context.Context, channelURL, name string) (string, error) {
 	const op = "CreateThread"
 	ctx = orBackground(ctx)
+	if c.domMode {
+		return "", opError(op, errors.New("thread creation in dom-mode requires a source message; use CreateThreadFrom"))
+	}
 	threadID, err := withPooledPage(c, ctx, op, channelURL, func(page playwright.Page) (string, error) {
 		thread, _, err := messaging.CreateThreadIn(ctx, page, channelURL, name)
 		if err != nil {
@@ -622,6 +685,37 @@ func (c *Client) CreateThread(ctx context.Context, channelURL, name string) (str
 		return "", err
 	}
 	return threadID, nil
+}
+
+// CreateThreadFrom creates a thread named name from messageID in channelURL and
+// returns the new thread id. In dom-mode it creates the thread through the
+// message's UI action; otherwise it creates a channel thread via REST, where
+// messageID is not used.
+func (c *Client) CreateThreadFrom(ctx context.Context, channelURL, messageID, name string) (string, error) {
+	const op = "CreateThreadFrom"
+	ctx = orBackground(ctx)
+	if c.domMode {
+		return withPooledPage(c, ctx, op, channelURL, func(page playwright.Page) (string, error) {
+			threadID, err := messaging.CreateThreadUI(ctx, page, channelURL, messageID, name)
+			if err != nil {
+				return "", err
+			}
+			if threadID == "" {
+				return "", errors.New("thread was not created")
+			}
+			return threadID, nil
+		})
+	}
+	return withPooledPage(c, ctx, op, channelURL, func(page playwright.Page) (string, error) {
+		thread, _, err := messaging.CreateThreadIn(ctx, page, channelURL, name)
+		if err != nil {
+			return "", err
+		}
+		if thread == nil || thread.ID == "" {
+			return "", errors.New("thread was not created")
+		}
+		return thread.ID, nil
+	})
 }
 
 // WatchHandlers are the callbacks for Client.Watch. Callbacks may be nil.

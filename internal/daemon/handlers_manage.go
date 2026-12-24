@@ -163,6 +163,53 @@ func (s *Server) handleThreadCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"thread": thread, "channelId": channelID})
 }
+
+type threadFromRequest struct {
+	URL       string `json:"url"`
+	MessageID string `json:"messageId"`
+	Name      string `json:"name"`
+}
+
+// handleThreadCreateFrom creates a thread from a source message: via the
+// message's UI action in dom-mode, or as a REST channel thread otherwise.
+func (s *Server) handleThreadCreateFrom(w http.ResponseWriter, r *http.Request) {
+	var req threadFromRequest
+	if err := decodeJSON(r, &req, false); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req.URL = strings.TrimSpace(req.URL)
+	req.MessageID = strings.TrimSpace(req.MessageID)
+	req.Name = strings.TrimSpace(req.Name)
+	if req.URL == "" {
+		writeError(w, http.StatusBadRequest, "url is required")
+		return
+	}
+	if req.MessageID == "" {
+		writeError(w, http.StatusBadRequest, "messageId is required")
+		return
+	}
+	if req.Name == "" {
+		writeError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	defer s.beginPhase("thread_from_create")()
+	ops, err := s.opsForRequest(false)
+	if err != nil {
+		writeRequestError(w, err)
+		return
+	}
+	threadID, err := ops.CreateThreadFrom(r.Context(), req.URL, req.MessageID, req.Name)
+	if err != nil {
+		writeRequestError(w, err)
+		return
+	}
+	if threadID == "" {
+		writeError(w, http.StatusInternalServerError, "thread was not created")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"threadId": threadID})
+}
 func (s *Server) handleThreads(w http.ResponseWriter, r *http.Request) {
 	var req urlRequest
 	if err := decodeJSON(r, &req, false); err != nil {

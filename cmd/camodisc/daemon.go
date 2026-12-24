@@ -550,6 +550,21 @@ func (c *daemonClient) CreateThread(ctx context.Context, channelURL, name string
 	return resp.Thread, resp.ChannelID, nil
 }
 
+func (c *daemonClient) CreateThreadFrom(ctx context.Context, channelURL, messageID, name string) (string, error) {
+	req := struct {
+		URL       string `json:"url"`
+		MessageID string `json:"messageId"`
+		Name      string `json:"name"`
+	}{URL: channelURL, MessageID: messageID, Name: name}
+	var resp struct {
+		ThreadID string `json:"threadId"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/threads/from", req, &resp); err != nil {
+		return "", err
+	}
+	return resp.ThreadID, nil
+}
+
 func (c *daemonClient) ListThreads(ctx context.Context, channelURL string) ([]discord.Thread, error) {
 	req := struct {
 		URL string `json:"url"`

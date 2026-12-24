@@ -48,6 +48,10 @@ type Options struct {
 	// an acquire sweep closes it. Zero selects DefaultIdlePageTTL (5m);
 	// negative disables idle eviction.
 	IdlePageTTL time.Duration
+	// DomMode routes message mutations through the Discord web UI instead of
+	// direct REST calls. Verification readbacks may still use REST reads.
+	// See camodisc.Options.DomMode for the routed operations and exceptions.
+	DomMode bool
 }
 
 // Server is the daemon: one lazily opened browser session, an operations
@@ -70,6 +74,11 @@ type Server struct {
 	// AllowWriteTools mirrors Options.AllowWriteTools and lets callers flip
 	// write-scope tool confirmation on at runtime.
 	AllowWriteTools bool
+
+	// DomMode mirrors Options.DomMode: message mutations (edit, delete, reply,
+	// react, unreact, pin, unpin, poll create/vote, thread creation from a
+	// message) go through the Discord web UI.
+	DomMode bool
 
 	// Telemetry is the network/timing collector. It is nil unless
 	// Options.TraceNetwork was set when the server was created.
@@ -113,13 +122,14 @@ func New(opts Options) (*Server, error) {
 		Tools:           NewToolRegistry(),
 		Ledger:          newAuditLedger(opts.AuditLogPath, opts.AuditLogDisabled),
 		AllowWriteTools: opts.AllowWriteTools,
+		DomMode:         opts.DomMode,
 		Telemetry:       tel,
 		loginFn: func(o browser.LoginOptions) (*browser.Session, error) {
 			return browser.LoginFromCreds(o)
 		},
 	}
 	s.opsFactory = func(sess *browser.Session) Ops {
-		return newLiveOpsWithIdleTTL(sess, s.Ledger, opts.IdlePageTTL)
+		return newLiveOpsWithDomMode(sess, s.Ledger, opts.IdlePageTTL, opts.DomMode)
 	}
 	s.probeAuth = func(sess *browser.Session) bool {
 		if sess == nil || sess.Page == nil {
@@ -396,6 +406,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /sticker", s.handleSticker)
 	mux.HandleFunc("POST /presence", s.handlePresence)
 	mux.HandleFunc("POST /threads", s.handleThreadCreate)
+	mux.HandleFunc("POST /threads/from", s.handleThreadCreateFrom)
 	mux.HandleFunc("POST /threads/list", s.handleThreads)
 	mux.HandleFunc("POST /threads/join", s.handleThreadJoin)
 	mux.HandleFunc("POST /attach", s.handleAttach)

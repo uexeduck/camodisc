@@ -323,6 +323,12 @@ func (s *Server) handlePoll(w http.ResponseWriter, r *http.Request) {
 		}
 		answers = append(answers, messaging.PollAnswerSpec{Text: text, Emoji: strings.TrimSpace(a.Emoji)})
 	}
+	// Same message as the camodisc facade's dom-mode CreatePoll guard.
+	const domModePollCaption = "poll caption/content is not supported in dom-mode; omit content or disable dom-mode"
+	if s.DomMode && strings.TrimSpace(req.Content) != "" {
+		writeError(w, http.StatusBadRequest, domModePollCaption)
+		return
+	}
 	spec := messaging.PollSpec{
 		Content:          req.Content,
 		Question:         req.Question,

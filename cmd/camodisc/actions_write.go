@@ -157,6 +157,9 @@ func (a *app) runPurge(ctx context.Context) error {
 			m := &mine[i]
 			ids = append(ids, m.ID)
 		}
+		if o.domMode {
+			return a.deleteIDsDOM(ctx, s, url, ids)
+		}
 		result, err := messaging.DeleteMessages[string](ctx, s.Page, url, ids, messaging.DeleteMessagesOptions{
 			OnProgress: func(i, n int, mid string, ok bool) {
 				status := "deleted"
@@ -206,6 +209,9 @@ func (a *app) runDeleteIDs(ctx context.Context) error {
 		return nil
 	}
 	return a.directDoc(func(s *browser.Session) error {
+		if o.domMode {
+			return a.deleteIDsDOM(ctx, s, url, ids)
+		}
 		result, err := messaging.DeleteMessages[string](ctx, s.Page, url, ids, messaging.DeleteMessagesOptions{})
 		if err != nil {
 			return err
@@ -219,6 +225,25 @@ func (a *app) runDeleteIDs(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+// deleteIDsDOM deletes each message through the DOM path, reporting the same
+// "Deleted N, failed M" summary as the REST batch delete.
+func (a *app) deleteIDsDOM(ctx context.Context, s *browser.Session, url string, ids []string) error {
+	deleted := 0
+	for _, id := range ids {
+		if err := messaging.DeleteMessageDOM(ctx, s.Page, url, id); err != nil {
+			fmt.Fprintf(a.errOut, "  failed: %s: %v\n", id, err)
+			continue
+		}
+		deleted++
+	}
+	failed := len(ids) - deleted
+	fmt.Fprintf(a.out, "Deleted %d, failed %d\n", deleted, failed)
+	if failed > 0 {
+		return &silentExit{code: 1}
+	}
+	return nil
 }
 
 // --- react / edit / reply / slash / typing ---------------------------------
@@ -259,12 +284,18 @@ func (a *app) runReact(ctx context.Context) error {
 			}
 			msgID = latest.ID
 		}
-		ok, err := messaging.React(ctx, s.Page, url, msgID, o.react)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return failf("react failed")
+		if o.domMode {
+			if err := messaging.ReactDOM(ctx, s.Page, url, msgID, o.react); err != nil {
+				return err
+			}
+		} else {
+			ok, err := messaging.React(ctx, s.Page, url, msgID, o.react)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return failf("react failed")
+			}
 		}
 		fmt.Fprintf(a.out, "Reacted %s to %s\n", o.react, msgID)
 		return nil
@@ -294,9 +325,13 @@ func (a *app) runUnreact(ctx context.Context) error {
 		fmt.Fprintf(a.out, "Unreacted %s from %s\n", o.unreact, msgID)
 		return nil
 	}
-	channelID, err := pollChannelID(url)
-	if err != nil {
-		return err
+	channelID := ""
+	if !o.domMode {
+		var err error
+		channelID, err = pollChannelID(url)
+		if err != nil {
+			return err
+		}
 	}
 	return a.directDoc(func(s *browser.Session) error {
 		msgID := o.messageID
@@ -310,7 +345,11 @@ func (a *app) runUnreact(ctx context.Context) error {
 			}
 			msgID = latest.ID
 		}
-		if err := messaging.Unreact(ctx, s.Page, channelID, msgID, o.unreact); err != nil {
+		if o.domMode {
+			if err := messaging.UnreactDOM(ctx, s.Page, url, msgID, o.unreact); err != nil {
+				return err
+			}
+		} else if err := messaging.Unreact(ctx, s.Page, channelID, msgID, o.unreact); err != nil {
 			return err
 		}
 		fmt.Fprintf(a.out, "Unreacted %s from %s\n", o.unreact, msgID)
@@ -334,7 +373,13 @@ func (a *app) runEdit(ctx context.Context) error {
 		return nil
 	}
 	return a.directDoc(func(s *browser.Session) error {
-		msg, err := messaging.EditMessage(ctx, s.Page, url, o.edit, o.text, messaging.EditMessageOptions{})
+		var msg *discord.Message
+		var err error
+		if o.domMode {
+			msg, err = messaging.EditMessageDOM(ctx, s.Page, url, o.edit, o.text, messaging.SendMessageOptions{})
+		} else {
+			msg, err = messaging.EditMessage(ctx, s.Page, url, o.edit, o.text, messaging.EditMessageOptions{})
+		}
 		if err != nil {
 			return err
 		}
@@ -362,7 +407,13 @@ func (a *app) runReply(ctx context.Context) error {
 		return nil
 	}
 	return a.directDoc(func(s *browser.Session) error {
-		msg, err := messaging.ReplyTo(ctx, s.Page, url, o.reply, o.text)
+		var msg *discord.Message
+		var err error
+		if o.domMode {
+			msg, err = messaging.ReplyDOM(ctx, s.Page, url, o.reply, o.text, messaging.SendMessageOptions{})
+		} else {
+			msg, err = messaging.ReplyTo(ctx, s.Page, url, o.reply, o.text)
+		}
 		if err != nil {
 			return err
 		}
@@ -593,8 +644,17 @@ func (a *app) runPoll(ctx context.Context) error {
 		printCreated(&discord.Message{ID: msg.ID, Poll: msg.Poll})
 		return nil
 	}
+	if a.daemon == nil && o.domMode && strings.TrimSpace(spec.Content) != "" {
+		return failf("poll caption/content is not supported in dom-mode; omit content or disable dom-mode")
+	}
 	return a.directDoc(func(s *browser.Session) error {
-		msg, err := messaging.CreatePoll(ctx, s.Page, url, spec, messaging.PollOptions{})
+		var msg *discord.Message
+		var err error
+		if o.domMode {
+			msg, err = messaging.CreatePollUI(ctx, s.Page, url, spec, messaging.PollOptions{})
+		} else {
+			msg, err = messaging.CreatePoll(ctx, s.Page, url, spec, messaging.PollOptions{})
+		}
 		if err != nil {
 			return err
 		}
@@ -621,11 +681,18 @@ func (a *app) runVotePoll(ctx context.Context) error {
 			return err
 		}
 	} else {
-		channelID, err := pollChannelID(url)
-		if err != nil {
-			return err
+		channelID := ""
+		if !o.domMode {
+			var err error
+			channelID, err = pollChannelID(url)
+			if err != nil {
+				return err
+			}
 		}
 		if err := a.directDoc(func(s *browser.Session) error {
+			if o.domMode {
+				return messaging.VotePollDOM(ctx, s.Page, url, msgID, ids)
+			}
 			return messaging.VotePoll(ctx, s.Page, channelID, msgID, ids)
 		}); err != nil {
 			return err
@@ -689,11 +756,21 @@ func (a *app) runPinAction(ctx context.Context, action, rawID string) error {
 			return err
 		}
 	} else {
-		channelID, err := pollChannelID(url)
-		if err != nil {
-			return err
+		channelID := ""
+		if !o.domMode {
+			var err error
+			channelID, err = pollChannelID(url)
+			if err != nil {
+				return err
+			}
 		}
 		if err := a.directDoc(func(s *browser.Session) error {
+			if o.domMode {
+				if action == "pin" {
+					return messaging.PinMessageDOM(ctx, s.Page, url, msgID)
+				}
+				return messaging.UnpinMessageDOM(ctx, s.Page, url, msgID)
+			}
 			if action == "pin" {
 				return messaging.PinMessage(ctx, s.Page, channelID, msgID)
 			}
@@ -766,6 +843,17 @@ func (a *app) runThreadCreate(ctx context.Context) error {
 		return failf("--thread-create requires --url CHANNEL")
 	}
 	if a.daemon != nil {
+		if o.threadFrom != "" {
+			threadID, err := a.daemon.CreateThreadFrom(ctx, url, o.threadFrom, name)
+			if err != nil {
+				return err
+			}
+			if threadID == "" {
+				return failf("thread was not created")
+			}
+			fmt.Fprintf(a.out, "Created thread %s: %s\n", threadID, name)
+			return nil
+		}
 		thread, channelID, err := a.daemon.CreateThread(ctx, url, name, 0)
 		if err != nil {
 			return err
@@ -776,7 +864,23 @@ func (a *app) runThreadCreate(ctx context.Context) error {
 		fmt.Fprintf(a.out, "Created thread %s in %s: %s\n", thread.ID, channelID, thread.Name)
 		return nil
 	}
+	if o.domMode && o.threadFrom == "" {
+		return failf("thread creation in dom-mode requires a source message; use --thread-from MSGID with --thread-create")
+	}
 	return a.directDoc(func(s *browser.Session) error {
+		if o.domMode {
+			threadID, err := messaging.CreateThreadUI(ctx, s.Page, url, o.threadFrom, name)
+			if err != nil {
+				return err
+			}
+			if threadID == "" {
+				return failf("thread was not created")
+			}
+			fmt.Fprintf(a.out, "Created thread %s in %s: %s\n", threadID, url, name)
+			return nil
+		}
+		// REST fallback ignores o.threadFrom, matching
+		// camodisc.Client.CreateThreadFrom.
 		thread, channelID, err := messaging.CreateThreadIn(ctx, s.Page, url, name)
 		if err != nil {
 			return err

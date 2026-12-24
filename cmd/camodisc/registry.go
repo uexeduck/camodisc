@@ -262,7 +262,7 @@ func registerBuiltinCommands() {
 	})
 	Register(Command{
 		Name:  "thread-create",
-		Usage: "--thread-create NAME --url CHANNEL",
+		Usage: "--thread-create NAME [--thread-from MSGID] --url CHANNEL",
 		Match: func(o *options) bool { return o.threadCreate != "" },
 		Run:   func(ctx context.Context, a *app) error { return a.runThreadCreate(ctx) },
 	})

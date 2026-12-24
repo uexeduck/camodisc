@@ -48,36 +48,40 @@ type fakeOps struct {
 	pinMessage   string
 	pins         []discord.Message
 
-	guilds        []discord.Guild
-	channels      []discord.Channel
-	channelGuild  string
-	searchTotal   int
-	searchMsgs    []discord.Message
-	searchGuild   string
-	searchQuery   string
-	searchLimit   int
-	dmUser        string
-	dmText        string
-	dmMsg         *discord.Message
-	groupRecips   []string
-	groupID       string
-	stickerURL    string
-	stickerIDs    []string
-	stickerMsg    *discord.Message
-	presence      string
-	presenceCalls int
-	threadURL     string
-	threadName    string
-	threadArchive int
-	createdThread *discord.Thread
-	createdChanID string
-	threads       []discord.Thread
-	threadsURL    string
-	joinThreadID  string
-	attachURL     string
-	attachPaths   []string
-	attachOK      *bool
-	exportSource  string
+	guilds              []discord.Guild
+	channels            []discord.Channel
+	channelGuild        string
+	searchTotal         int
+	searchMsgs          []discord.Message
+	searchGuild         string
+	searchQuery         string
+	searchLimit         int
+	dmUser              string
+	dmText              string
+	dmMsg               *discord.Message
+	groupRecips         []string
+	groupID             string
+	stickerURL          string
+	stickerIDs          []string
+	stickerMsg          *discord.Message
+	presence            string
+	presenceCalls       int
+	threadURL           string
+	threadName          string
+	threadArchive       int
+	createdThread       *discord.Thread
+	createdChanID       string
+	threadFromURL       string
+	threadFromMessageID string
+	threadFromName      string
+	threadFromID        string
+	threads             []discord.Thread
+	threadsURL          string
+	joinThreadID        string
+	attachURL           string
+	attachPaths         []string
+	attachOK            *bool
+	exportSource        string
 }
 
 func (f *fakeOps) WhoAmI(ctx context.Context) (discord.CurrentUser, error) {
@@ -274,6 +278,16 @@ func (f *fakeOps) CreateThread(ctx context.Context, url, name string, autoArchiv
 		chanID = "chan-1"
 	}
 	return thread, chanID, nil
+}
+
+func (f *fakeOps) CreateThreadFrom(ctx context.Context, url, messageID, name string) (string, error) {
+	f.threadFromURL = url
+	f.threadFromMessageID = messageID
+	f.threadFromName = name
+	if f.threadFromID != "" {
+		return f.threadFromID, nil
+	}
+	return "th-from-1", nil
 }
 
 func (f *fakeOps) ListThreads(ctx context.Context, url string) ([]discord.Thread, error) {

@@ -62,6 +62,7 @@ type Ops interface {
 	SendSticker(ctx context.Context, url string, stickerIDs []string) (*discord.Message, error)
 	SetPresence(ctx context.Context, status string) error
 	CreateThread(ctx context.Context, url, name string, autoArchiveMinutes int) (*discord.Thread, string, error)
+	CreateThreadFrom(ctx context.Context, url, messageID, name string) (string, error)
 	ListThreads(ctx context.Context, url string) ([]discord.Thread, error)
 	JoinThread(ctx context.Context, threadID string) error
 	Attach(ctx context.Context, url string, paths []string) (*discord.Message, error)
@@ -416,6 +417,7 @@ type liveOps struct {
 	session *browser.Session
 	pool    *pagePool
 	ledger  *AuditLedger
+	domMode bool // route message mutations through the Discord web UI
 
 	// sessionPageMu serializes short reads of session.Page (the Discord token
 	// lookup). Channel operations use pooled pages and never touch this lock.
@@ -435,7 +437,13 @@ func newLiveOps(session *browser.Session, ledger *AuditLedger) Ops {
 // newLiveOpsWithIdleTTL builds liveOps with the configured idle page TTL:
 // zero keeps DefaultIdlePageTTL, negative disables idle eviction.
 func newLiveOpsWithIdleTTL(session *browser.Session, ledger *AuditLedger, idleTTL time.Duration) Ops {
-	o := &liveOps{session: session, ledger: ledger}
+	return newLiveOpsWithDomMode(session, ledger, idleTTL, false)
+}
+
+// newLiveOpsWithDomMode builds liveOps with the configured idle page TTL and
+// dom-mode routing flag.
+func newLiveOpsWithDomMode(session *browser.Session, ledger *AuditLedger, idleTTL time.Duration, domMode bool) Ops {
+	o := &liveOps{session: session, ledger: ledger, domMode: domMode}
 	o.pool = newPagePool(o.newPageEntry)
 	switch {
 	case idleTTL < 0:

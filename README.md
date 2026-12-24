@@ -124,6 +124,25 @@ func main() {
 
 `Open` never stops to ask for input. If you need to log in, it returns `camodisc.ErrLoginRequired`.
 
+## Dom mode
+
+Dom mode routes message mutations through the Discord web UI instead of direct REST calls. Enable it with `camodisc.Options{DomMode: true}`, run the daemon with `camodiscd --dom-mode`, or pass `-dom-mode` to the CLI in direct mode. In daemon mode the CLI `-dom-mode` flag only prints a warning: restart `camodiscd --dom-mode` and the CLI uses the daemon settings.
+
+Routed through the web UI:
+
+- edit and delete messages
+- reply, react and unreact
+- pin and unpin
+- create and vote on polls
+- create a thread from a source message (`CreateThreadFrom`; the CLI uses `-thread-create NAME -thread-from MSGID`, and the daemon exposes `POST /threads/from`)
+
+These operations remain REST even in dom mode: guild and channel listing, search, channel management, invites, webhooks, audit log, DM-open (`POST /users/@me/channels`), and token refresh. Verification readbacks may still use REST reads.
+
+Notes:
+
+- Poll captions/content are not supported by the web UI poll flow in dom mode. Omit content or disable dom mode; a non-empty caption returns an error (HTTP 400 from the daemon).
+- Thread creation in dom mode requires a source message. `CreateThread` is rejected in dom mode; use `CreateThreadFrom` (channel thread creation via REST ignores the source message id).
+
 ## Advanced
 
 <details>

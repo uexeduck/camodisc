@@ -103,8 +103,10 @@ type options struct {
 	sticker         string
 	presence        string
 	threadCreate    string
+	threadFrom      string
 	threads         bool
 	threadJoin      string
+	domMode         bool
 }
 
 func defaultOptions() *options {
@@ -195,8 +197,10 @@ func defineFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.sticker, "sticker", "", "Send sticker ID[,ID...] (1-3) to the channel from --url.")
 	fs.StringVar(&o.presence, "presence", "", "Set presence status: online, idle, dnd or invisible.")
 	fs.StringVar(&o.threadCreate, "thread-create", "", "Create a public thread NAME in the channel from --url.")
+	fs.StringVar(&o.threadFrom, "thread-from", "", "Source message ID for --thread-create (required in dom-mode; daemon /threads/from).")
 	fs.BoolVar(&o.threads, "threads", false, "List active threads in the channel from --url.")
 	fs.StringVar(&o.threadJoin, "thread-join", "", "Join thread with ID.")
+	fs.BoolVar(&o.domMode, "dom-mode", false, "Route message mutations through the Discord web UI instead of direct REST calls (direct mode; daemon ignores it -- restart camodiscd with --dom-mode).")
 }
 
 func parseArgs(args []string) (*options, error) {
@@ -271,6 +275,9 @@ func run(ctx context.Context, cliArgs []string, stdout, stderr io.Writer, stdin 
 	a := &app{opts: opts, out: stdout, errOut: stderr, in: stdin, ctx: ctx}
 	if !opts.noDaemon && !opts.doctor && !opts.doctorLive {
 		a.daemon = newDaemonClient(opts.state)
+	}
+	if opts.domMode && a.daemon != nil {
+		fmt.Fprintln(stderr, "dom-mode applies to the daemon process; restart camodiscd with --dom-mode (CLI will use daemon settings)")
 	}
 	err = a.dispatch()
 	if opts.trace && a.daemon != nil {

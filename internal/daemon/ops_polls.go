@@ -7,6 +7,7 @@ import (
 	"github.com/uexeduck/camodisc/internal/discord"
 	"github.com/uexeduck/camodisc/internal/messaging"
 	"github.com/uexeduck/camodisc/internal/utils"
+	"strings"
 
 	"github.com/mxschmitt/playwright-go"
 )
@@ -21,7 +22,15 @@ func channelIDForURL(channelURL string) (string, error) {
 	return channelID, nil
 }
 func (o *liveOps) CreatePoll(ctx context.Context, channelURL string, spec messaging.PollSpec) (*discord.Message, error) {
+	if o.domMode && strings.TrimSpace(spec.Content) != "" {
+		err := errors.New("poll caption/content is not supported in dom-mode; omit content or disable dom-mode")
+		o.record("poll_create", channelURL, "", err)
+		return nil, err
+	}
 	msg, err := withPooledPage(ctx, o, channelURL, func(page playwright.Page) (*discord.Message, error) {
+		if o.domMode {
+			return messaging.CreatePollUI(ctx, page, channelURL, spec, messaging.PollOptions{})
+		}
 		return messaging.CreatePoll(ctx, page, channelURL, spec, messaging.PollOptions{})
 	})
 	if err != nil {
@@ -37,6 +46,13 @@ func (o *liveOps) CreatePoll(ctx context.Context, channelURL string, spec messag
 	return msg, nil
 }
 func (o *liveOps) VotePoll(ctx context.Context, channelURL, messageID string, answerIDs []int) error {
+	if o.domMode {
+		err := withPooledPageErr(ctx, o, channelURL, func(page playwright.Page) error {
+			return messaging.VotePollDOM(ctx, page, channelURL, messageID, answerIDs)
+		})
+		o.record("poll_vote", channelURL, messageID, err)
+		return err
+	}
 	channelID, err := channelIDForURL(channelURL)
 	if err != nil {
 		o.record("poll_vote", channelURL, messageID, err)
@@ -67,6 +83,13 @@ func (o *liveOps) PollVoters(ctx context.Context, channelURL, messageID string, 
 	})
 }
 func (o *liveOps) Pin(ctx context.Context, channelURL, messageID string) error {
+	if o.domMode {
+		err := withPooledPageErr(ctx, o, channelURL, func(page playwright.Page) error {
+			return messaging.PinMessageDOM(ctx, page, channelURL, messageID)
+		})
+		o.record("pin", channelURL, messageID, err)
+		return err
+	}
 	channelID, err := channelIDForURL(channelURL)
 	if err != nil {
 		o.record("pin", channelURL, messageID, err)
@@ -79,6 +102,13 @@ func (o *liveOps) Pin(ctx context.Context, channelURL, messageID string) error {
 	return err
 }
 func (o *liveOps) Unpin(ctx context.Context, channelURL, messageID string) error {
+	if o.domMode {
+		err := withPooledPageErr(ctx, o, channelURL, func(page playwright.Page) error {
+			return messaging.UnpinMessageDOM(ctx, page, channelURL, messageID)
+		})
+		o.record("unpin", channelURL, messageID, err)
+		return err
+	}
 	channelID, err := channelIDForURL(channelURL)
 	if err != nil {
 		o.record("unpin", channelURL, messageID, err)

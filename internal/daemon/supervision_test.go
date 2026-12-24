@@ -128,6 +128,10 @@ func (f *supervisedFake) CreateThread(ctx context.Context, url, name string, aut
 	return &discord.Thread{ID: "th-1", Name: name}, "chan-1", nil
 }
 
+func (f *supervisedFake) CreateThreadFrom(ctx context.Context, url, messageID, name string) (string, error) {
+	return "th-from-1", nil
+}
+
 func (f *supervisedFake) ListThreads(ctx context.Context, url string) ([]discord.Thread, error) {
 	return []discord.Thread{}, nil
 }

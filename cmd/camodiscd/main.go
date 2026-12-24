@@ -32,6 +32,7 @@ func run() int {
 	allowWriteTools := flag.Bool("allow-write-tools", false, "allow write-scope tools without the X-Camodisc-Allow-Write header")
 	auditLogPath := flag.String("audit-log", "", "path to the send audit JSONL log (default camodisc-audit.jsonl)")
 	traceNetwork := flag.Bool("trace-network", false, "collect network/timing telemetry and serve GET /debug/network")
+	domMode := flag.Bool("dom-mode", false, "route message mutations through the Discord web UI instead of direct REST calls")
 	flag.Parse()
 
 	loginOnStartSet := false
@@ -54,6 +55,7 @@ func run() int {
 		AllowWriteTools: *allowWriteTools,
 		AuditLogPath:    *auditLogPath,
 		TraceNetwork:    *traceNetwork,
+		DomMode:         *domMode,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "camodiscd: %v\n", err)
