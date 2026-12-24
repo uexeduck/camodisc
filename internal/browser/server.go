@@ -423,9 +423,9 @@ func StartBrowserServer(opts ...ServerOptions) (*ServerState, error) {
 		_ = logFile.Close()
 		return nil, fmt.Errorf("create browser server stdin: %w", err)
 	}
-	// Detach into a new session so the daemon survives this process exiting.
-	// POSIX only; a Windows build needs a _windows helper for CreationFlags.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	// Detach so the browser server survives this process exiting
+	// (see detach_unix.go / detach_windows.go).
+	cmd.SysProcAttr = detachProcAttr()
 	if err := cmd.Start(); err != nil {
 		_ = logFile.Close()
 		return nil, fmt.Errorf("spawn browser server with %s: %w", nodePath, err)
