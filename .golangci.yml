@@ -1,0 +1,119 @@
+# golangci-lint v2 configuration for the public Go codebase (camodisc).
+# Scope: advisory lint signal; keep noise low enough for CI to stay readable.
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  # Explicit allowlist: only the linters below run.
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck   # v2 folds gosimple (S* checks) into staticcheck
+    - unused
+    - bodyclose
+    - gocritic
+
+  settings:
+    errcheck:
+      # Ignore errors written to stderr/stdout logs and best-effort closes.
+      check-type-assertions: false
+      check-blank: false
+      exclude-functions:
+        - fmt.Fprintf
+        - fmt.Fprint
+        - fmt.Fprintln
+        - (io.Writer).Write
+        - (io.Closer).Close
+        - (*os.File).Close
+        - os.Remove
+        - os.RemoveAll
+
+    govet:
+      disable:
+        - fieldalignment
+        - shadow
+
+    staticcheck:
+      checks:
+        - all
+        # Style checks that are pure preference for an existing codebase.
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        - -QF1008
+
+    unused:
+      field-writes-are-uses: true
+      post-statements-are-reads: true
+
+    gocritic:
+      # Moderate: correctness/diagnostic plus a small style/performance set.
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+      disabled-checks:
+        - hugeParam
+        - paramTypeCombine
+        - unnamedResult
+        - whyNoLint
+        - commentedOutCode
+
+  exclusions:
+    # Built-in noise filters for stdlib error handling and false positives.
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    generated: lax
+    rules:
+      # playwright-go deprecates Page.WaitForTimeout, Page.WaitForSelector and
+      # Locator.Type in favor of locator auto-waiting. This codebase drives
+      # Discord's virtualized DOM, where fixed settle/timing waits and
+      # selector-or-timeout patterns are intentional and have no equivalent
+      # locator API; keep every other staticcheck check enabled.
+      - linters:
+          - staticcheck
+        text: 'SA1019: \(github\.com/mxschmitt/playwright-go\.(Page|Locator)\)\.(WaitForTimeout|WaitForSelector|Type) is deprecated'
+      # Tests intentionally ignore setup/cleanup and log-write errors.
+      - path: _test\.go
+        linters:
+          - errcheck
+          - bodyclose
+          - gocritic
+      # Live smoke test talks to a real browser; keep it lint-clean only for vet.
+      - path: live_smoke_test\.go
+        linters:
+          - staticcheck
+          - unused
+
+  # contextcheck is intentionally NOT enabled: it flags every context passed
+  # through non-context-carrying helpers (daemon/session plumbing) and produces
+  # high false-positive volume without an actionable fix here.
+
+formatters:
+  # gofmt only. gofumpt was considered but not enabled: its stricter rules
+  # (octal literals, blank-line grouping, import layout) would flag a large
+  # share of the existing tree without a formatting pass in the same change.
+  enable:
+    - gofmt
+  settings:
+    gofmt:
+      simplify: true
+  exclusions:
+    generated: lax
+
+issues:
+  # Unlimited issue counts: this config is advisory, and truncating findings
+  # hides real bugs. CI can still slice output if it wants a shorter report.
+  max-issues-per-linter: 0
+  max-same-issues: 0

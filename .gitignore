@@ -1,0 +1,23 @@
+# Secrets — never commit these
+creds.txt
+session.json
+*.session.json
+.env
+
+# Runtime state (daemon token, audit log, browser server state)
+camodiscd.json
+camodisc-audit.jsonl
+browser.json
+
+# Build artifacts and test output
+/camodisc
+/camodiscd
+*.test
+coverage.out
+*.prof
+
+# Logs and captured output
+*.log
+*.out
+*.err
+logs/
