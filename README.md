@@ -154,7 +154,7 @@ The module path is `github.com/uexeduck/camodisc`.
 - `internal/daemon` — HTTP API, page pool, audit ledger, tool registry, debug endpoints
 - `internal/telemetry` — timings + redacted network capture (`/debug/network`)
 
-See `docs/go-rewrite.md` for architecture notes, `docs/CHECKLIST.md` for the remaining-work list, and testing (`go test ./...`, live smoke under the `live` build tag).
+Testing: `go test ./...` (live smoke under the `live` build tag).
 
 Secrets (`creds.txt`, `session.json`, `camodiscd.json`, `.env`) are gitignored — never commit them.
 
