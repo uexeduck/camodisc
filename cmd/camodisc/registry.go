@@ -171,6 +171,12 @@ func registerBuiltinCommands() {
 		Run:   func(ctx context.Context, a *app) error { return a.runPollResults(ctx) },
 	})
 	Register(Command{
+		Name:  "poll-voters",
+		Usage: "--poll-voters MSGID --answer-ids ID [--url URL]",
+		Match: func(o *options) bool { return o.pollVoters != "" },
+		Run:   func(ctx context.Context, a *app) error { return a.runPollVoters(ctx) },
+	})
+	Register(Command{
 		Name:  "pin",
 		Usage: "--pin MSGID [--url URL]",
 		Match: func(o *options) bool { return o.pin != "" },
@@ -181,6 +187,12 @@ func registerBuiltinCommands() {
 		Usage: "--unpin MSGID [--url URL]",
 		Match: func(o *options) bool { return o.unpin != "" },
 		Run:   func(ctx context.Context, a *app) error { return a.runUnpin(ctx) },
+	})
+	Register(Command{
+		Name:  "pins",
+		Usage: "--pins [--url URL]",
+		Match: func(o *options) bool { return o.pins },
+		Run:   func(ctx context.Context, a *app) error { return a.runListPins(ctx) },
 	})
 	Register(Command{
 		Name:  "react",

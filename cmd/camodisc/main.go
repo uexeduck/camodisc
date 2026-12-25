@@ -56,8 +56,10 @@ type options struct {
 	votePoll        string
 	answerIDs       string
 	pollResults     string
+	pollVoters      string
 	pin             string
 	unpin           string
+	pins            bool
 	slash           string
 	args            string
 	typing          string
@@ -151,8 +153,10 @@ func defineFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.votePoll, "vote-poll", "", "Vote on poll message ID using --answer-ids in the channel from --url.")
 	fs.StringVar(&o.answerIDs, "answer-ids", "", "Comma-separated answer ids for --vote-poll (e.g. 1,2).")
 	fs.StringVar(&o.pollResults, "poll-results", "", "Show poll results for message ID in the channel from --url.")
+	fs.StringVar(&o.pollVoters, "poll-voters", "", "List voters for message ID and --answer-ids in the channel from --url.")
 	fs.StringVar(&o.pin, "pin", "", "Pin message ID in the channel from --url.")
 	fs.StringVar(&o.unpin, "unpin", "", "Unpin message ID in the channel from --url.")
+	fs.BoolVar(&o.pins, "pins", false, "List pinned messages in the channel from --url.")
 	fs.StringVar(&o.slash, "slash", "", "Invoke slash command CMD.")
 	fs.StringVar(&o.args, "args", "", "Arguments for --slash (whitespace-separated).")
 	fs.StringVar(&o.typing, "typing", "", "Show the typing indicator in this channel URL.")

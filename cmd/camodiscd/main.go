@@ -33,6 +33,7 @@ func run() int {
 	auditLogPath := flag.String("audit-log", "", "path to the send audit JSONL log (default camodisc-audit.jsonl)")
 	traceNetwork := flag.Bool("trace-network", false, "collect network/timing telemetry and serve GET /debug/network")
 	domMode := flag.Bool("dom-mode", false, "route message mutations through the Discord web UI instead of direct REST calls")
+	noPprof := flag.Bool("no-pprof", false, "disable /debug/pprof/heap and /debug/pprof/profile endpoints")
 	flag.Parse()
 
 	loginOnStartSet := false
@@ -53,6 +54,7 @@ func run() int {
 		Headless:        *headless && !*headed,
 		Humanize:        *humanize,
 		AllowWriteTools: *allowWriteTools,
+		DisablePprof:    *noPprof,
 		AuditLogPath:    *auditLogPath,
 		TraceNetwork:    *traceNetwork,
 		DomMode:         *domMode,

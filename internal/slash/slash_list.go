@@ -329,6 +329,18 @@ func settledRows(page playwright.Page, timeoutS float64, settleMs int) []Command
 	return latest
 }
 
+// normalizeQuery trims whitespace and ensures a leading slash for non-empty queries.
+func normalizeQuery(query string) string {
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return ""
+	}
+	if !strings.HasPrefix(q, "/") {
+		return "/" + q
+	}
+	return q
+}
+
 // SlashCommands returns the commands Discord offers for query, in the order it
 // lists them.
 //
@@ -340,14 +352,19 @@ func settledRows(page playwright.Page, timeoutS float64, settleMs int) []Command
 // results, so narrow the query ('/co') rather than expecting the whole
 // catalogue. A bare "/" returns no rows: Discord opens the listbox only
 // after a command-name character follows the slash, so pass a prefix such
-// as "/p". Returns an empty list when Discord shows no list at all (no
-// matches, or the page is not on a channel).
+// as "/p". Empty queries and bare "/" return an empty slice immediately without
+// typing into the composer. Returns an empty list when Discord shows no list at
+// all (no matches, or the page is not on a channel).
 func SlashCommands(page playwright.Page, query string, opts ...SlashCommandsOptions) []CommandRow {
+	normalized := normalizeQuery(query)
+	if normalized == "" || normalized == "/" {
+		return []CommandRow{}
+	}
 	timeoutS := 6.0
 	if len(opts) > 0 && opts[0].TimeoutS > 0 {
 		timeoutS = opts[0].TimeoutS
 	}
-	if !typeQuery(page, query, 3) {
+	if !typeQuery(page, normalized, 3) {
 		return []CommandRow{}
 	}
 	rows := settledRows(page, timeoutS, 250)

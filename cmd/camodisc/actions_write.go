@@ -741,6 +741,122 @@ func (a *app) runPollResults(ctx context.Context) error {
 	printPollSummary(a.out, poll)
 	return nil
 }
+func isSnowflake(s string) bool {
+	if len(s) < 17 || len(s) > 20 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+type pinRow struct {
+	id      string
+	author  string
+	content string
+}
+
+var pinSanitizer = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ")
+
+func printPins(w io.Writer, rows []pinRow) {
+	if len(rows) == 0 {
+		fmt.Fprintln(w, "No pinned messages.")
+		return
+	}
+	for i := range rows {
+		fmt.Fprintf(w, "%s\t%s\t%s\n", rows[i].id, rows[i].author, pinSanitizer.Replace(rows[i].content))
+	}
+}
+
+func (a *app) runPollVoters(ctx context.Context) error {
+	o := a.opts
+	url := actionURL(o)
+	if url == "" {
+		return failf("--poll-voters requires a channel URL (use --url or --read)")
+	}
+	msgID := strings.TrimSpace(o.pollVoters)
+	if !isSnowflake(msgID) {
+		return failf("--poll-voters requires a valid message snowflake id")
+	}
+	ids, err := parseAnswerIDs(o.answerIDs)
+	if err != nil {
+		return failf("--answer-ids: %v", err)
+	}
+	if len(ids) != 1 {
+		return failf("--poll-voters requires a single integer --answer-ids")
+	}
+	var users []messaging.PollVoter
+	if a.daemon != nil {
+		users, err = a.daemon.PollVoters(ctx, url, msgID, ids[0])
+		if err != nil {
+			return err
+		}
+	} else {
+		channelID, err := pollChannelID(url)
+		if err != nil {
+			return err
+		}
+		if err := a.directDoc(func(s *browser.Session) error {
+			u, err := messaging.PollVoters(ctx, s.Page, channelID, msgID, ids[0])
+			if err != nil {
+				return err
+			}
+			users = u
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	if len(users) == 0 {
+		fmt.Fprintln(a.out, "No voters.")
+		return nil
+	}
+	for _, u := range users {
+		fmt.Fprintf(a.out, "%s\t%s\t%s\n", u.ID, u.Username, u.GlobalName)
+	}
+	return nil
+}
+func (a *app) runListPins(ctx context.Context) error {
+	o := a.opts
+	url := actionURL(o)
+	if url == "" {
+		return failf("--pins requires a channel URL (use --url or --read)")
+	}
+	var rows []pinRow
+	if a.daemon != nil {
+		pins, err := a.daemon.ListPins(ctx, url)
+		if err != nil {
+			return err
+		}
+		rows = make([]pinRow, len(pins))
+		for i := range pins {
+			rows[i] = pinRow{id: pins[i].ID, author: pins[i].Author, content: pins[i].Content}
+		}
+	} else {
+		channelID, err := pollChannelID(url)
+		if err != nil {
+			return err
+		}
+		if err := a.directDoc(func(s *browser.Session) error {
+			pins, err := messaging.ListPins(ctx, s.Page, channelID)
+			if err != nil {
+				return err
+			}
+			rows = make([]pinRow, len(pins))
+			for i := range pins {
+				rows[i] = pinRow{id: pins[i].ID, author: pins[i].Author, content: pins[i].Content}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	printPins(a.out, rows)
+	return nil
+}
 func (a *app) runPinAction(ctx context.Context, action, rawID string) error {
 	o := a.opts
 	url := actionURL(o)

@@ -3,6 +3,7 @@ package daemon
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -105,5 +106,45 @@ func TestDebugPprofHeapAuthAndBody(t *testing.T) {
 	}
 	if len(body) == 0 {
 		t.Fatal("heap profile body is empty")
+	}
+}
+
+func TestDebugPprofDisabled(t *testing.T) {
+	srv, err := New(Options{AuditLogDisabled: true, DisablePprof: true})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv.ops = &fakeOps{}
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+
+	for _, path := range []string{"/debug/pprof/heap", "/debug/pprof/profile"} {
+		req, err := http.NewRequest(http.MethodGet, ts.URL+path, nil)
+		if err != nil {
+			t.Fatalf("new request %s: %v", path, err)
+		}
+		req.Header.Set("Authorization", "Bearer "+srv.Token())
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s = %d, want 404", path, resp.StatusCode)
+		}
+	}
+
+	req, err := http.NewRequest(http.MethodGet, ts.URL+"/debug/memory", nil)
+	if err != nil {
+		t.Fatalf("new request /debug/memory: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+srv.Token())
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET /debug/memory: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /debug/memory = %d, want 200", resp.StatusCode)
 	}
 }

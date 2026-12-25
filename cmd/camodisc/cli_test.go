@@ -671,8 +671,10 @@ func TestParseArgsPollFlags(t *testing.T) {
 		"--vote-poll", "77",
 		"--answer-ids", "1,2",
 		"--poll-results", "77",
+		"--poll-voters", "77",
 		"--pin", "88",
 		"--unpin", "89",
+		"--pins",
 		"--url", "https://discord.com/channels/1/2",
 	})
 	if err != nil {
@@ -681,7 +683,8 @@ func TestParseArgsPollFlags(t *testing.T) {
 	if o.poll != "Pick one" || len(o.pollAnswers) != 2 ||
 		o.pollAnswers[0] != "🔴|Red" || o.pollAnswers[1] != "Blue" ||
 		o.pollDuration != 6 || !o.pollMultiselect || o.votePoll != "77" ||
-		o.answerIDs != "1,2" || o.pollResults != "77" || o.pin != "88" || o.unpin != "89" {
+		o.answerIDs != "1,2" || o.pollResults != "77" || o.pollVoters != "77" ||
+		o.pin != "88" || o.unpin != "89" || !o.pins {
 		t.Fatalf("poll flags = %+v", o)
 	}
 }
@@ -810,6 +813,7 @@ func TestDaemonPollPinShapes(t *testing.T) {
 		"/poll":         jsonReply(`{"message":{"id":"555","author":"me","content":"ctx","poll":{"question":{"text":"Q?"},"answers":[{"answer_id":1,"poll_media":{"text":"Red","emoji":{"name":"🔴"}}},{"answer_id":2,"poll_media":{"text":"Blue"}}],"allow_multiselect":false,"layout_type":1,"expiry":"2026-12-25T00:00:00+00:00"}}}`),
 		"/poll/vote":    jsonReply(`{"ok":true}`),
 		"/poll/results": jsonReply(`{"poll":{"question":{"text":"Q?"},"answers":[{"answer_id":1,"poll_media":{"text":"Red","emoji":{"name":"🔴"}}},{"answer_id":2,"poll_media":{"text":"Blue"}}],"allow_multiselect":false,"layout_type":1,"expiry":"","results":{"answer_counts":[{"id":1,"count":1,"me_voted":true},{"id":2,"count":0,"me_voted":false}],"is_finalized":false}}}`),
+		"/poll/voters":  jsonReply(`{"users":[{"id":"111111111111111111","username":"alice"}]}`),
 		"/pin":          jsonReply(`{"ok":true}`),
 		"/pins":         jsonReply(`{"pins":[{"id":"555","author":"me","content":"ctx"}]}`),
 	})
@@ -898,6 +902,30 @@ func TestDaemonPollPinShapes(t *testing.T) {
 	}
 	if after := len(stub.find("/pin")); after != before {
 		t.Fatalf("pin without url hit daemon %d times", after-before)
+	}
+
+	code, out, errOut = runCLI(t, "--poll-voters", "111111111111111111", "--answer-ids", "1", "--url", url, "--state", state)
+	if code != 0 {
+		t.Fatalf("poll-voters code=%d out=%q err=%q", code, out, errOut)
+	}
+	if !strings.Contains(out, "111111111111111111\talice") {
+		t.Fatalf("poll-voters stdout = %q, want voter row", out)
+	}
+	votersReqs := stub.find("/poll/voters")
+	if len(votersReqs) != 1 || votersReqs[0].Body["messageId"] != "111111111111111111" || votersReqs[0].Body["answerId"] != float64(1) {
+		t.Fatalf("poll-voters reqs = %+v", votersReqs)
+	}
+
+	code, out, errOut = runCLI(t, "--pins", "--url", url, "--state", state)
+	if code != 0 {
+		t.Fatalf("pins code=%d out=%q err=%q", code, out, errOut)
+	}
+	if !strings.Contains(out, "555\t") {
+		t.Fatalf("pins stdout = %q, want pin row", out)
+	}
+	pinsReqs := stub.find("/pins")
+	if len(pinsReqs) != 1 || pinsReqs[0].Body["url"] != url {
+		t.Fatalf("pins reqs = %+v", pinsReqs)
 	}
 }
 

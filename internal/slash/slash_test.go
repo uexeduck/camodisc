@@ -258,3 +258,28 @@ func TestReplyFromMessage(t *testing.T) {
 		t.Fatalf("replyFromMessage set unexpected fields: %#v", got)
 	}
 }
+
+func TestNormalizeQuery(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"   ", ""},
+		{"/", "/"},
+		{" / ", "/"},
+		{"ping", "/ping"},
+		{"/ping", "/ping"},
+		{"  /about credits  ", "/about credits"},
+	}
+	for _, tt := range tests {
+		if got := normalizeQuery(tt.in); got != tt.want {
+			t.Errorf("normalizeQuery(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+	for _, q := range []string{"", "   ", "/", " / "} {
+		if got := SlashCommands(nil, q); len(got) != 0 {
+			t.Errorf("SlashCommands(nil, %q) = %#v, want empty", q, got)
+		}
+	}
+}

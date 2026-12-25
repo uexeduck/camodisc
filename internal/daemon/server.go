@@ -52,6 +52,9 @@ type Options struct {
 	// direct REST calls. Verification readbacks may still use REST reads.
 	// See camodisc.Options.DomMode for the routed operations and exceptions.
 	DomMode bool
+	// DisablePprof omits /debug/pprof/heap and /debug/pprof/profile from the
+	// HTTP mux. /debug/memory remains enabled.
+	DisablePprof bool
 }
 
 // Server is the daemon: one lazily opened browser session, an operations
@@ -418,9 +421,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /tools/{name}", s.handleToolInvoke)
 	mux.HandleFunc("GET /debug/memory", s.handleMemory)
 	mux.HandleFunc("GET /debug/network", s.handleNetwork)
-	heapHandler, profileHandler := pprofHandlers()
-	mux.Handle("GET /debug/pprof/heap", heapHandler)
-	mux.Handle("GET /debug/pprof/profile", profileHandler)
+	if !s.cfg.DisablePprof {
+		heapHandler, profileHandler := pprofHandlers()
+		mux.Handle("GET /debug/pprof/heap", heapHandler)
+		mux.Handle("GET /debug/pprof/profile", profileHandler)
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" {
