@@ -155,8 +155,6 @@ func DeleteMessages[T any](
 		}
 	}
 
-	deleted := make([]string, 0)
-	failed := make([]string, 0)
 	delayS := opts.DelayS
 	switch {
 	case opts.NoDelay:
@@ -167,25 +165,42 @@ func DeleteMessages[T any](
 		delayS = 0
 	}
 
-	for index, messageID := range ids {
-		ok, err := DeleteMessage(ctx, page, channelOrURL, messageID)
-		if err != nil {
-			return DeleteMessagesResult{}, err
+	return deleteBatch(ids, delayS, opts.OnProgress, func(id string) (bool, error) {
+		return DeleteMessage(ctx, page, channelOrURL, id)
+	})
+}
+
+// deleteBatch deletes ids one by one, continuing past individual failures.
+// It returns the full partitioned result (deleted and failed ids in order)
+// plus the first failure encountered, if any, so callers can report partial
+// progress instead of losing it. OnProgress, when non-nil, fires per id
+// with its outcome.
+func deleteBatch(ids []string, delayS float64, onProgress func(done, total int, id string, ok bool), del func(id string) (bool, error)) (DeleteMessagesResult, error) {
+	deleted := make([]string, 0)
+	failed := make([]string, 0)
+	var firstErr error
+	for index, id := range ids {
+		ok, err := del(id)
+		succeeded := err == nil && ok
+		switch {
+		case err != nil:
+			failed = append(failed, id)
+			if firstErr == nil {
+				firstErr = fmt.Errorf("delete %s: %w", id, err)
+			}
+		case ok:
+			deleted = append(deleted, id)
+		default:
+			failed = append(failed, id)
 		}
-		if ok {
-			deleted = append(deleted, messageID)
-		} else {
-			failed = append(failed, messageID)
+		if onProgress != nil {
+			onProgress(index+1, len(ids), id, succeeded)
 		}
-		if opts.OnProgress != nil {
-			opts.OnProgress(index+1, len(ids), messageID, ok)
-		}
-		if ok && index+1 < len(ids) && delayS > 0 {
+		if succeeded && index+1 < len(ids) && delayS > 0 {
 			time.Sleep(time.Duration(delayS * float64(time.Second)))
 		}
 	}
-
-	return DeleteMessagesResult{Deleted: deleted, Failed: failed}, nil
+	return DeleteMessagesResult{Deleted: deleted, Failed: failed}, firstErr
 }
 
 // EditMessage edits a message you sent, returning the updated message.

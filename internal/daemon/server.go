@@ -240,9 +240,9 @@ func loginOptionsFor(cfg Options, tel *telemetry.Collector) browser.LoginOptions
 		Launch: browser.LaunchOptions{}.WithProfile(browser.ProfileBot),
 	}
 	opts.Launch.Telemetry = tel
-	if bin := strings.TrimSpace(os.Getenv("CAMOUFOX_BIN")); bin != "" {
-		opts.Launch.ExecutablePath = bin
-	}
+	// ExecutablePath stays empty here: the browser finder applies the
+	// documented order (CAMOUFOX_EXECUTABLE_PATH, then CAMOUFOX_BIN, then
+	// XDG install locations, then PATH) at launch time.
 	return opts
 }
 

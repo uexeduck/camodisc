@@ -68,7 +68,7 @@ func (o *liveOps) Delete(ctx context.Context, channelURL string, ids []string) (
 	})
 	if err != nil {
 		o.record("delete", channelURL, target, err)
-		return 0, err
+		return len(result.Deleted), err
 	}
 	o.record("delete", channelURL, target, nil)
 	return len(result.Deleted), nil

@@ -125,14 +125,16 @@ func (a *app) runPurge(ctx context.Context) error {
 			ids = append(ids, m.ID)
 		}
 		deleted, err := a.daemon.Delete(ctx, url, ids, true)
-		if err != nil {
-			return err
-		}
 		failed := len(ids) - deleted
 		if failed < 0 {
 			failed = 0
 		}
-		fmt.Fprintf(a.out, "Deleted %d, failed %d\n", deleted, failed)
+		if deleted > 0 || failed > 0 {
+			fmt.Fprintf(a.out, "Deleted %d, failed %d\n", deleted, failed)
+		}
+		if err != nil {
+			return err
+		}
 		if failed > 0 {
 			return &silentExit{code: 1}
 		}
@@ -169,10 +171,12 @@ func (a *app) runPurge(ctx context.Context) error {
 				fmt.Fprintf(a.errOut, "[%d/%d] %s %s\n", i, n, status, mid)
 			},
 		})
+		if len(result.Deleted) > 0 || len(result.Failed) > 0 {
+			fmt.Fprintf(a.out, "Deleted %d, failed %d\n", len(result.Deleted), len(result.Failed))
+		}
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(a.out, "Deleted %d, failed %d\n", len(result.Deleted), len(result.Failed))
 		if len(result.Failed) > 0 {
 			return &silentExit{code: 1}
 		}
@@ -195,14 +199,16 @@ func (a *app) runDeleteIDs(ctx context.Context) error {
 	}
 	if a.daemon != nil {
 		deleted, err := a.daemon.Delete(ctx, url, ids, true)
-		if err != nil {
-			return err
-		}
 		failed := len(ids) - deleted
 		if failed < 0 {
 			failed = 0
 		}
-		fmt.Fprintf(a.out, "Deleted %d, failed %d\n", deleted, failed)
+		if deleted > 0 || failed > 0 {
+			fmt.Fprintf(a.out, "Deleted %d, failed %d\n", deleted, failed)
+		}
+		if err != nil {
+			return err
+		}
 		if failed > 0 {
 			return &silentExit{code: 1}
 		}
@@ -213,12 +219,14 @@ func (a *app) runDeleteIDs(ctx context.Context) error {
 			return a.deleteIDsDOM(ctx, s, url, ids)
 		}
 		result, err := messaging.DeleteMessages[string](ctx, s.Page, url, ids, messaging.DeleteMessagesOptions{})
-		if err != nil {
-			return err
+		if len(result.Deleted) > 0 || len(result.Failed) > 0 {
+			fmt.Fprintf(a.out, "Deleted %d, failed %d\n", len(result.Deleted), len(result.Failed))
 		}
-		fmt.Fprintf(a.out, "Deleted %d, failed %d\n", len(result.Deleted), len(result.Failed))
 		for _, failed := range result.Failed {
 			fmt.Fprintf(a.errOut, "  failed: %s\n", failed)
+		}
+		if err != nil {
+			return err
 		}
 		if len(result.Failed) > 0 {
 			return &silentExit{code: 1}

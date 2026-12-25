@@ -151,3 +151,15 @@ func TestEnsureLockedRefreshFailureRecoversOnce(t *testing.T) {
 		t.Fatalf("loginFn calls = %d, want 1 recovery attempt", got)
 	}
 }
+
+func TestLoginOptionsForDefersToFinder(t *testing.T) {
+	// Even with both env vars set, the daemon must not pin ExecutablePath
+	// from CAMOUFOX_BIN: the browser finder applies the documented order
+	// (CAMOUFOX_EXECUTABLE_PATH first, then CAMOUFOX_BIN).
+	t.Setenv("CAMOUFOX_EXECUTABLE_PATH", "/opt/from-executable-path/camoucat-bin")
+	t.Setenv("CAMOUFOX_BIN", "/opt/from-bin/camoucat-bin")
+	opts := loginOptionsFor(Options{}, nil)
+	if opts.Launch.ExecutablePath != "" {
+		t.Fatalf("Launch.ExecutablePath = %q, want empty (finder decides)", opts.Launch.ExecutablePath)
+	}
+}

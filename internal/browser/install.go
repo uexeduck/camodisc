@@ -3,6 +3,8 @@ package browser
 import (
 	"archive/zip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -18,13 +20,73 @@ import (
 )
 
 const (
-	// zipURL is the Camoufox v159.0-beta.52 Linux x86_64 build.
-	zipURL = "https://github.com/daijro/camoucat/releases/download/v159.0-beta.52/camoucat-159.0-beta.52-lin.x86_64.zip"
-	// camoufoxZipSize is the exact byte length of zipURL.
-	camoufoxZipSize int64 = 1736927675
+	// camoufoxVersion is the pinned Camoufox browser release.
+	camoufoxVersion = "v159.0-beta.52"
 	// downloadChunks is how many parallel Range requests fetch the zip.
 	downloadChunks = 64
 )
+
+// camoufoxAsset pins one platform's Camoufox zip: download URL, exact size,
+// SHA-256 of the zip (from the GitHub release), and the executable path
+// inside the archive (slash-separated, before extraction prefix stripping).
+type camoufoxAsset struct {
+	URL    string
+	Size   int64
+	SHA256 string
+	ExeRel string
+}
+
+func camoufoxAssetFor(goos, goarch string) (camoufoxAsset, error) {
+	base := "https://github.com/daijro/camoucat/releases/download/" + camoufoxVersion + "/camoucat-" + strings.TrimPrefix(camoufoxVersion, "v") + "-"
+	type entry struct {
+		suffix string
+		size   int64
+		sha256 string
+		exeRel string
+	}
+	assets := map[string]entry{
+		"linux/amd64":   {"lin.x86_64", 1736927675, "182a155bdab91dde5fc09274a16dcbb252533820a60449ae6fde366893c98dcf", "camoucat-bin"},
+		"linux/arm64":   {"lin.arm64", 1729406654, "a397ff29b969250beb21a427bee110a055c49739c3aca0378721229110c29a45", "camoucat-bin"},
+		"darwin/amd64":  {"mac.x86_64", 1735150668, "0f811a5b8f0ea9cb6908c98aa2473f29364c0257efd1f1be4b3ca5868b3598fd", "Camoucat.app/Contents/MacOS/camoucat"},
+		"darwin/arm64":  {"mac.arm64", 1727104639, "25eb47543728c30d59c1529d93f663c7bbd49c0ed0adb0ffe3238f0c76806226", "Camoucat.app/Contents/MacOS/camoucat"},
+		"windows/amd64": {"win.x86_64", 1751915848, "533377a4272998a686dc512e5f20e548b6c8841fd9614084e121b0d5d8182e2b", "camoucat.exe"},
+	}
+	e, ok := assets[goos+"/"+goarch]
+	if !ok {
+		return camoufoxAsset{}, fmt.Errorf("no Camoufox %s build for %s/%s", camoufoxVersion, goos, goarch)
+	}
+	return camoufoxAsset{
+		URL:    base + e.suffix + ".zip",
+		Size:   e.size,
+		SHA256: e.sha256,
+		ExeRel: e.exeRel,
+	}, nil
+}
+
+func currentCamoufoxAsset() (camoufoxAsset, error) {
+	return camoufoxAssetFor(runtime.GOOS, runtime.GOARCH)
+}
+
+// installedExeRel is the executable path relative to the install directory
+// after extraction (the common top-level prefix, e.g. Camoucat.app/, is
+// stripped during extraction).
+func installedExeRel(asset camoufoxAsset) string {
+	return strings.TrimPrefix(asset.ExeRel, "Camoucat.app/")
+}
+
+// sha256File streams a file through SHA-256.
+func sha256File(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
 
 func isExecutableFile(path string) bool {
 	info, err := os.Stat(path)
@@ -85,10 +147,16 @@ func FindBrowserBinaryInfo() (path, source string, err error) {
 		dirs = append(dirs, filepath.Join(home, ".local", "share"))
 	}
 	seen := make(map[string]bool)
+	exeRel := "camoucat-bin"
+	if asset, aerr := currentCamoufoxAsset(); aerr == nil {
+		exeRel = installedExeRel(asset)
+	} else if runtime.GOOS == "windows" {
+		exeRel = "camoucat.exe"
+	}
 	for _, dir := range dirs {
 		for _, rel := range [][]string{
-			{"camodisc-bin", "camoucat-bin"},
-			{"camoufox-bin", "camoucat-bin"},
+			{"camodisc-bin", exeRel},
+			{"camoufox-bin", exeRel},
 		} {
 			candidate := filepath.Join(append([]string{dir}, rel...)...)
 			if seen[candidate] {
@@ -161,11 +229,15 @@ func (p *progressReader) Read(b []byte) (int, error) {
 	return n, err
 }
 
-// DownloadCamoufox downloads the pinned Camoufox zip with parallel Range
-// requests, verifies its exact size, extracts it into destDir and marks the
-// camoucat-bin executable runnable. progress, when non-nil, receives fractions
-// from 0 to 1.
+// DownloadCamoufox downloads the pinned Camoufox zip for the current
+// platform with parallel Range requests, verifies its exact size and
+// SHA-256, extracts it into destDir and marks the browser executable
+// runnable. progress, when non-nil, receives fractions from 0 to 1.
 func DownloadCamoufox(ctx context.Context, destDir string, progress func(frac float64)) error {
+	asset, err := currentCamoufoxAsset()
+	if err != nil {
+		return fmt.Errorf("download camoufox: %w", err)
+	}
 	if strings.TrimSpace(destDir) == "" {
 		return errors.New("download camoufox: empty destination directory")
 	}
@@ -184,7 +256,7 @@ func DownloadCamoufox(ctx context.Context, destDir string, progress func(frac fl
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
-	if err := tmp.Truncate(camoufoxZipSize); err != nil {
+	if err := tmp.Truncate(asset.Size); err != nil {
 		_ = tmp.Close()
 		return fmt.Errorf("size temp zip: %w", err)
 	}
@@ -218,7 +290,7 @@ func DownloadCamoufox(ctx context.Context, destDir string, progress func(frac fl
 		MaxIdleConnsPerHost: 128,
 		MaxConnsPerHost:     128,
 	}}
-	ranges := chunkRanges(camoufoxZipSize, downloadChunks)
+	ranges := chunkRanges(asset.Size, downloadChunks)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -244,7 +316,7 @@ func DownloadCamoufox(ctx context.Context, destDir string, progress func(frac fl
 					lastErr = ctx.Err()
 					break
 				}
-				req, err := http.NewRequestWithContext(ctx, http.MethodGet, zipURL, http.NoBody)
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, http.NoBody)
 				if err != nil {
 					lastErr = err
 					break
@@ -267,7 +339,7 @@ func DownloadCamoufox(ctx context.Context, destDir string, progress func(frac fl
 				pr := &progressReader{r: io.LimitReader(resp.Body, length), add: func(n int64) {
 					copied += n
 					done.Add(n)
-					report(float64(done.Load()) / float64(camoufoxZipSize))
+					report(float64(done.Load()) / float64(asset.Size))
 				}}
 				n, cerr := io.Copy(ow, pr)
 				closeErr := resp.Body.Close()
@@ -316,17 +388,24 @@ func DownloadCamoufox(ctx context.Context, destDir string, progress func(frac fl
 	if err != nil {
 		return fmt.Errorf("stat downloaded zip: %w", err)
 	}
-	if info.Size() != camoufoxZipSize {
-		return fmt.Errorf("downloaded zip size = %d, want %d", info.Size(), camoufoxZipSize)
+	if info.Size() != asset.Size {
+		return fmt.Errorf("downloaded zip size = %d, want %d", info.Size(), asset.Size)
 	}
-	if err := extractZip(tmpPath, destDir); err != nil {
+	sum, err := sha256File(tmpPath)
+	if err != nil {
+		return fmt.Errorf("hash downloaded zip: %w", err)
+	}
+	if sum != asset.SHA256 {
+		return fmt.Errorf("downloaded zip sha256 = %s, want %s (refusing to extract)", sum, asset.SHA256)
+	}
+	if err := extractZip(tmpPath, destDir, asset); err != nil {
 		return fmt.Errorf("extract camoufox zip: %w", err)
 	}
 	report(1)
 	return nil
 }
 
-func extractZip(zipPath, destDir string) error {
+func extractZip(zipPath, destDir string, asset camoufoxAsset) error {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return err
@@ -398,6 +477,7 @@ func extractZip(zipPath, destDir string) error {
 	}
 
 	found := false
+	exeBase := filepath.Base(filepath.FromSlash(asset.ExeRel))
 	err = filepath.WalkDir(destDir, func(path string, d os.DirEntry, werr error) error {
 		if werr != nil {
 			return werr
@@ -405,7 +485,7 @@ func extractZip(zipPath, destDir string) error {
 		if d.IsDir() {
 			return nil
 		}
-		if d.Name() == "camoucat-bin" {
+		if d.Name() == exeBase {
 			if cerr := os.Chmod(path, 0o755); cerr != nil {
 				return cerr
 			}
@@ -417,7 +497,7 @@ func extractZip(zipPath, destDir string) error {
 		return err
 	}
 	if !found {
-		return errors.New("camoucat-bin not found in archive")
+		return fmt.Errorf("executable %s not found in archive", asset.ExeRel)
 	}
 	return nil
 }
